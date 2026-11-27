@@ -19,10 +19,7 @@ export const WORK_TIME_ESTIMATE_RULE = {
   months_per_year: 12,
   decimal_places: 3,
   rounding: "half-up",
-  assumptions: [
-    "典型周平均到月，不逐月扣除节假日、请假或添加临时加班",
-    "每日平均小时包含经常性加班，不含通勤与休息",
-  ],
+  assumptions: ["典型周平均到月，不逐月扣除节假日、请假或添加临时加班", "每日平均小时包含经常性加班，不含通勤与休息"],
 } as const;
 
 export const NUMERIC_FIELDS = ["income", "workHours", "fixedExpenses", "purchaseAmount"] as const;
@@ -101,12 +98,7 @@ export interface ExactValue {
   readonly decimal: string;
 }
 
-export type ResultId =
-  | "income-rate"
-  | "work-time-equivalent"
-  | "available-margin"
-  | "purchase-after-margin"
-  | "purchase-impact";
+export type ResultId = "income-rate" | "work-time-equivalent" | "available-margin" | "purchase-after-margin" | "purchase-impact";
 
 export interface CalculationResult {
   readonly id: ResultId;
@@ -125,7 +117,11 @@ export interface CalculationResult {
 export interface CalculationOutput {
   readonly results: readonly CalculationResult[];
   readonly workTime: ResolvedWorkTime;
-  readonly inputErrors: Readonly<Partial<Record<NumericField | "workDaysPerWeek" | "workHoursPerDay" | "taxBasis" | "fixedCostCoverage" | "purchaseIncluded", InputErrorCode>>>;
+  readonly inputErrors: Readonly<
+    Partial<
+      Record<NumericField | "workDaysPerWeek" | "workHoursPerDay" | "taxBasis" | "fixedCostCoverage" | "purchaseIncluded", InputErrorCode>
+    >
+  >;
 }
 
 export interface Money {
@@ -137,9 +133,7 @@ export interface Rational {
   readonly denominator: bigint;
 }
 
-export type ParseResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reasonCode: InputErrorCode };
+export type ParseResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reasonCode: InputErrorCode };
 
 function gcd(left: bigint, right: bigint): bigint {
   let a = left < 0n ? -left : left;
@@ -231,9 +225,7 @@ export function parseWorkHours(raw: string): ParseResult<Rational> {
 function parseBoundedWorkTimeValue(raw: string, maximum: bigint): ParseResult<Rational> {
   const parsed = parseWorkHours(raw);
   if (!parsed.ok) return parsed;
-  return parsed.value.numerator > maximum * parsed.value.denominator
-    ? { ok: false, reasonCode: "out-of-range" }
-    : parsed;
+  return parsed.value.numerator > maximum * parsed.value.denominator ? { ok: false, reasonCode: "out-of-range" } : parsed;
 }
 
 function workTimeBasis(
@@ -287,20 +279,30 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
   const scheduleSource = raw.scheduleSource;
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     value !== null && typeof value === "object" && !Array.isArray(value);
-  const validPeriods = Array.isArray(periods) && periods.every((period) => isRecord(period)
-    && typeof period.start === "string" && typeof period.end === "string"
-    && (period.endDayOffset === 0 || period.endDayOffset === 1));
+  const validPeriods =
+    Array.isArray(periods) &&
+    periods.every(
+      (period) =>
+        isRecord(period) &&
+        typeof period.start === "string" &&
+        typeof period.end === "string" &&
+        (period.endDayOffset === 0 || period.endDayOffset === 1),
+    );
   const basis: WorkTimeBasis = {
     ...workTimeBasis("calendar", null, null, null),
     ...(typeof comparisonMonth === "string" ? { comparison_month: comparisonMonth } : {}),
     ...(typeof timeZone === "string" ? { time_zone: timeZone } : {}),
     ...(typeof totalWorkSeconds === "string" ? { total_work_seconds: totalWorkSeconds } : {}),
     ...(Array.isArray(workDays) && workDays.every((day) => Number.isInteger(day)) ? { work_days: [...workDays] as number[] } : {}),
-    ...(validPeriods ? { periods: periods.map((period) => ({
-      start: period.start as string,
-      end: period.end as string,
-      endDayOffset: period.endDayOffset as 0 | 1,
-    })) } : {}),
+    ...(validPeriods
+      ? {
+          periods: periods.map((period) => ({
+            start: period.start as string,
+            end: period.end as string,
+            endDayOffset: period.endDayOffset as 0 | 1,
+          })),
+        }
+      : {}),
     ...(isRecord(exceptions) ? { exceptions: { ...exceptions } as Readonly<Record<string, "work" | "rest">> } : {}),
     ...(scheduleSource === "default" || scheduleSource === "user-confirmed" ? { schedule_source: scheduleSource } : {}),
   };
@@ -320,14 +322,26 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
     if (seconds === 0n) reason = "zero-not-allowed";
     else if (seconds > 32n * 24n * 60n * 60n) reason = "out-of-range";
   }
-  if (!reason && (!Array.isArray(workDays)
-    || workDays.some((day) => !Number.isInteger(day) || (day as number) < 1 || (day as number) > 7)
-    || new Set(workDays).size !== workDays.length)) reason = "invalid-input";
+  if (
+    !reason &&
+    (!Array.isArray(workDays) ||
+      workDays.some((day) => !Number.isInteger(day) || (day as number) < 1 || (day as number) > 7) ||
+      new Set(workDays).size !== workDays.length)
+  )
+    reason = "invalid-input";
   if (!reason && !validPeriods) reason = "invalid-input";
-  if (!reason && (periods as CalendarWorkTimeInput["periods"]).some((period) => !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.start)
-    || !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.end)
-    || (period.endDayOffset !== 0 && period.endDayOffset !== 1))) reason = "invalid-input";
-  if (!reason && (!isRecord(exceptions) || Object.values(exceptions).some((value) => value !== "work" && value !== "rest"))) reason = "invalid-input";
+  if (
+    !reason &&
+    (periods as CalendarWorkTimeInput["periods"]).some(
+      (period) =>
+        !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.start) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.end) ||
+        (period.endDayOffset !== 0 && period.endDayOffset !== 1),
+    )
+  )
+    reason = "invalid-input";
+  if (!reason && (!isRecord(exceptions) || Object.values(exceptions).some((value) => value !== "work" && value !== "rest")))
+    reason = "invalid-input";
   if (!reason && scheduleSource !== "default" && scheduleSource !== "user-confirmed") reason = "invalid-input";
 
   if (reason) {
@@ -392,9 +406,7 @@ function statusFor(
   input: DecisionInput,
   evidenceOverrides: Partial<Record<NumericField, EvidenceStatus | "">> = {},
 ): EvidenceStatus {
-  return fields.some((field) => (evidenceOverrides[field] ?? input.evidence[field]) === "estimated")
-    ? "estimated"
-    : "user-confirmed";
+  return fields.some((field) => (evidenceOverrides[field] ?? input.evidence[field]) === "estimated") ? "estimated" : "user-confirmed";
 }
 
 function result(
@@ -439,7 +451,9 @@ export function calculateDecision(input: DecisionInput): CalculationOutput {
   const hoursReasons = workTimeReasons.length > 0 ? workTimeReasons : inputReasons(parsedHours, resolvedWorkTime.evidence);
   const fixedReasons = inputReasons(parsedFixed, input.evidence.fixedExpenses);
   const purchaseReasons = inputReasons(parsedPurchase, input.evidence.purchaseAmount);
-  const inputErrors: Partial<Record<NumericField | "workDaysPerWeek" | "workHoursPerDay" | "taxBasis" | "fixedCostCoverage" | "purchaseIncluded", InputErrorCode>> = {};
+  const inputErrors: Partial<
+    Record<NumericField | "workDaysPerWeek" | "workHoursPerDay" | "taxBasis" | "fixedCostCoverage" | "purchaseIncluded", InputErrorCode>
+  > = {};
   if (incomeReasons[0]) inputErrors.income = incomeReasons[0];
   if (hoursReasons[0]) inputErrors.workHours = hoursReasons[0];
   if (resolvedWorkTime.inputErrors.workDaysPerWeek) inputErrors.workDaysPerWeek = resolvedWorkTime.inputErrors.workDaysPerWeek;
@@ -451,15 +465,16 @@ export function calculateDecision(input: DecisionInput): CalculationOutput {
   if (input.purchaseIncluded === "") inputErrors.purchaseIncluded = "purchase-period-required";
 
   const income = parsedIncome.ok ? parsedIncome.value : null;
-  const hours = resolvedWorkTime.workSeconds !== null
-    ? rational(BigInt(resolvedWorkTime.workSeconds), 3600n)
-    : parsedHours.ok ? parsedHours.value : null;
+  const hours =
+    resolvedWorkTime.workSeconds !== null
+      ? rational(BigInt(resolvedWorkTime.workSeconds), 3600n)
+      : parsedHours.ok
+        ? parsedHours.value
+        : null;
   const fixed = parsedFixed.ok ? parsedFixed.value : null;
   const purchase = parsedPurchase.ok ? parsedPurchase.value : null;
   const rateReasons = [...incomeReasons, ...hoursReasons, ...taxReason];
-  const rate = income && hours
-    ? rational(income.cents * hours.denominator, 100n * hours.numerator)
-    : null;
+  const rate = income && hours ? rational(income.cents * hours.denominator, 100n * hours.numerator) : null;
   const rateResult = result(
     "income-rate",
     "每小时收入",
@@ -473,9 +488,7 @@ export function calculateDecision(input: DecisionInput): CalculationOutput {
   );
 
   const workTimeResultReasons = [...incomeReasons, ...hoursReasons, ...purchaseReasons, ...taxReason];
-  const workTime = income && hours && purchase
-    ? rational(purchase.cents * hours.numerator, income.cents * hours.denominator)
-    : null;
+  const workTime = income && hours && purchase ? rational(purchase.cents * hours.numerator, income.cents * hours.denominator) : null;
   const workTimeResult = result(
     "work-time-equivalent",
     "这笔钱相当于多少工作时间",
@@ -504,9 +517,7 @@ export function calculateDecision(input: DecisionInput): CalculationOutput {
   );
 
   const afterReasons = [...marginReasons, ...purchaseReasons, ...purchasePeriodReason];
-  const after = income && fixed && purchase && input.taxBasis === "after-tax"
-    ? income.cents - fixed.cents - purchase.cents
-    : null;
+  const after = income && fixed && purchase && input.taxBasis === "after-tax" ? income.cents - fixed.cents - purchase.cents : null;
   const afterResult = result(
     "purchase-after-margin",
     "买完后本月还剩",

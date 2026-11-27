@@ -7,7 +7,14 @@ import { LOCAL_DATA_FORMAT, type FavoriteSnapshot, type LocalDataReadResult } fr
 import { createPurchaseSnapshot } from "../src/domain/purchase-snapshot";
 import { assistEstimatesFromInput, finalizeAssistInput } from "../src/app/assist-flow";
 import { App as PurchaseWorkbench } from "../src/app/App";
-import { FavoriteCard, favoriteRecalculationInput, homeScreen, IncomeApp, isSuccessfulLocalDataRead, rateDisplay } from "../src/app/IncomeApp";
+import {
+  FavoriteCard,
+  favoriteRecalculationInput,
+  homeScreen,
+  IncomeApp,
+  isSuccessfulLocalDataRead,
+  rateDisplay,
+} from "../src/app/IncomeApp";
 
 const favoriteInput: DecisionInput = {
   income: "8000",
@@ -27,11 +34,17 @@ const favoriteInput: DecisionInput = {
 };
 
 function favoriteSnapshot(input = favoriteInput) {
-  return createPurchaseSnapshot(input, calculateDecision(input), {
-    code: "wait",
-    rationale: "再考虑一下",
-    reviewCondition: "",
-  }, { comparisonMonth: "2026-09", timeZone: "Asia/Shanghai" }, new Date("2026-09-23T00:00:00.000Z"));
+  return createPurchaseSnapshot(
+    input,
+    calculateDecision(input),
+    {
+      code: "wait",
+      rationale: "再考虑一下",
+      reviewCondition: "",
+    },
+    { comparisonMonth: "2026-09", timeZone: "Asia/Shanghai" },
+    new Date("2026-09-23T00:00:00.000Z"),
+  );
 }
 
 describe("IncomeApp first use", () => {
@@ -41,7 +54,9 @@ describe("IncomeApp first use", () => {
     const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     expect(form).toBeDefined();
-    expect(form).toMatch(/<input\b(?=[^>]*\bid="income-monthly")(?=[^>]*\bname="income")(?=[^>]*\binputMode="decimal")(?=[^>]*\bvalue="")[^>]*>/u);
+    expect(form).toMatch(
+      /<input\b(?=[^>]*\bid="income-monthly")(?=[^>]*\bname="income")(?=[^>]*\binputMode="decimal")(?=[^>]*\bvalue="")[^>]*>/u,
+    );
     expect(form).toContain("只填这一项也能开始");
     expect(form).toContain("默认按周一至周五（双休），每天 09:00–12:00、13:00–18:00（合计 8 小时）");
     expect(form).toContain(`时区 ${deviceTimeZone} 估算`);
@@ -68,13 +83,16 @@ describe("IncomeApp first use", () => {
     expect(normal.status).toBe("available");
     expect(rateDisplay(normal)).toBe("0.00015783 元/秒");
 
-    const tiny = calculateIncome({
-      ...defaultProfile(),
-      income: "0.01",
-      timeZone: "Asia/Shanghai",
-      workDays: [1, 2, 3, 4, 5, 6, 7],
-      periods: [{ start: "00:00", end: "23:59", endDayOffset: 0 }],
-    }, now);
+    const tiny = calculateIncome(
+      {
+        ...defaultProfile(),
+        income: "0.01",
+        timeZone: "Asia/Shanghai",
+        workDays: [1, 2, 3, 4, 5, 6, 7],
+        periods: [{ start: "00:00", end: "23:59", endDayOffset: 0 }],
+      },
+      now,
+    );
     expect(tiny.status).toBe("available");
     expect(tiny.perSecondIncome?.numerator).not.toBe("0");
     expect(rateDisplay(tiny)).toBe("小于 0.00000001 元/秒");
@@ -150,12 +168,14 @@ describe("IncomeApp favorites and reload guards", () => {
       evidenceStatus: "insufficient-data",
       exact: null,
     });
-    expect(calculateDecision({
-      ...draft,
-      workTime: { mode: "monthly" },
-      workHours: "160",
-      evidence: { ...draft.evidence, workHours: "user-confirmed" },
-    }).results.find((result) => result.id === "work-time-equivalent")?.availability).toBe("available");
+    expect(
+      calculateDecision({
+        ...draft,
+        workTime: { mode: "monthly" },
+        workHours: "160",
+        evidence: { ...draft.evidence, workHours: "user-confirmed" },
+      }).results.find((result) => result.id === "work-time-equivalent")?.availability,
+    ).toBe("available");
 
     const validCurrentProfile = { ...savedProfile, income: "9000", workDays: [1, 2, 3, 4] };
     const validCurrentCalculation = calculateIncome(validCurrentProfile, now);
@@ -190,7 +210,9 @@ describe("IncomeApp favorites and reload guards", () => {
       savedAt: "2026-09-23T00:00:00.000Z",
       snapshot,
     };
-    const html = renderToStaticMarkup(<FavoriteCard favorite={favorite} onRecalculate={() => undefined} onDelete={() => undefined} disabled={false} />);
+    const html = renderToStaticMarkup(
+      <FavoriteCard favorite={favorite} onRecalculate={() => undefined} onDelete={() => undefined} disabled={false} />,
+    );
 
     expect(html).toContain("当时金额 资料不足");
     expect(html).toContain("当时收入 资料不足");
@@ -205,7 +227,9 @@ describe("IncomeApp favorites and reload guards", () => {
       savedAt: "2026-09-23T00:00:00.000Z",
       snapshot: favoriteSnapshot(),
     };
-    const html = renderToStaticMarkup(<FavoriteCard favorite={favorite} onRecalculate={() => undefined} onDelete={() => undefined} disabled={false} />);
+    const html = renderToStaticMarkup(
+      <FavoriteCard favorite={favorite} onRecalculate={() => undefined} onDelete={() => undefined} disabled={false} />,
+    );
     expect(html).toContain("当时金额 ¥800.00");
     expect(html).toContain("当时收入 ¥8,000.00");
   });

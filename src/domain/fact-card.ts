@@ -120,40 +120,56 @@ export function buildFactCard(request: FactCardRequest): FactCardResult {
   const hourly = fromDecision(hourlyResult, "元/小时", "月收入 ÷ 当月计划工作小时", "月工时无法从已保存的作息算出。");
   const workTime = fromDecision(workResult, "小时", "购买金额 ÷ 每小时收入", "工时等价算不出来。");
   const workdayCount = income.plannedWorkDayCount === null ? null : BigInt(income.plannedWorkDayCount);
-  const workday = parsedIncome.ok && workdayCount !== null && workdayCount > 0n
-    ? moneyField(
-      parsedIncome.value.cents,
-      "元",
-      "estimated",
-      "月收入 ÷ 当月计划工作日数",
-      null,
-      workdayCount,
-    )
-    : missingField("元", "月收入 ÷ 当月计划工作日数", workdayCount === 0n ? "当月计划工作日数为 0。" : "当月计划工作日算不出来。");
+  const workday =
+    parsedIncome.ok && workdayCount !== null && workdayCount > 0n
+      ? moneyField(parsedIncome.value.cents, "元", "estimated", "月收入 ÷ 当月计划工作日数", null, workdayCount)
+      : missingField("元", "月收入 ÷ 当月计划工作日数", workdayCount === 0n ? "当月计划工作日数为 0。" : "当月计划工作日算不出来。");
 
   const marginReady = Boolean(request.fixedExpenses?.complete) && marginResult?.availability === "available" && marginResult.exact;
-  const availableMargin = marginReady && marginResult?.exact
-    ? fieldFromExact(marginResult.exact, "元", marginResult.evidenceStatus, "税后月收入 − 月固定支出", null)
-    : missingField("元", "税后月收入 − 月固定支出", MISSING_MARGIN);
+  const availableMargin =
+    marginReady && marginResult?.exact
+      ? fieldFromExact(marginResult.exact, "元", marginResult.evidenceStatus, "税后月收入 − 月固定支出", null)
+      : missingField("元", "税后月收入 − 月固定支出", MISSING_MARGIN);
   const afterReady = Boolean(request.fixedExpenses?.complete) && afterResult?.availability === "available" && afterResult.exact;
-  const purchaseAfterMargin = afterReady && afterResult?.exact
-    ? fieldFromExact(afterResult.exact, "元", "forecast", "税后月收入 − 月固定支出 − 购买金额（按本月付款计算）", null)
-    : missingField("元", "税后月收入 − 月固定支出 − 购买金额（按本月付款计算）", MISSING_MARGIN);
+  const purchaseAfterMargin =
+    afterReady && afterResult?.exact
+      ? fieldFromExact(afterResult.exact, "元", "forecast", "税后月收入 − 月固定支出 − 购买金额（按本月付款计算）", null)
+      : missingField("元", "税后月收入 − 月固定支出 − 购买金额（按本月付款计算）", MISSING_MARGIN);
 
   const priceField = moneyField(parsedPrice.value.cents, "元", request.priceEvidence, "本页填写的购买价格", null);
   const frequency = frequencyField(request.frequency);
   const holding = holdingField(request.holdingDays);
-  const holdingDailyCost = holding && holding.display && holding.exact
-    ? dailyCost(parsedPrice.value.cents, BigInt(holding.display))
-    : missingField("元/天", "购买价格 ÷ 已确认的预计持有天数", MISSING_HOLDING);
-  const perUseCost = frequency?.display && holding?.display && frequency.exact && request.frequency
-    ? perUse(parsedPrice.value.cents, BigInt(holding.display), request.frequency.period, frequency.exact)
-    : missingField("元/次", "购买价格 ÷ 持有期内的预计使用次数", frequency?.display ? MISSING_HOLDING : "没有填写可用的使用次数，或持有天数还没确认。");
+  const holdingDailyCost =
+    holding && holding.display && holding.exact
+      ? dailyCost(parsedPrice.value.cents, BigInt(holding.display))
+      : missingField("元/天", "购买价格 ÷ 已确认的预计持有天数", MISSING_HOLDING);
+  const perUseCost =
+    frequency?.display && holding?.display && frequency.exact && request.frequency
+      ? perUse(parsedPrice.value.cents, BigInt(holding.display), request.frequency.period, frequency.exact)
+      : missingField(
+          "元/次",
+          "购买价格 ÷ 持有期内的预计使用次数",
+          frequency?.display ? MISSING_HOLDING : "没有填写可用的使用次数，或持有天数还没确认。",
+        );
 
   const emergency = optionalMoney(request.emergencyFund, "本页填写的应急金，不与其他存款合并");
   const savings = optionalMoney(request.otherSavings, "本页填写的其他存款，不与应急金合并");
   const citations: string[] = [];
-  for (const item of [monthly, hourly, workday, workTime, availableMargin, purchaseAfterMargin, perUseCost, holdingDailyCost, emergency, savings, priceField, frequency, holding]) {
+  for (const item of [
+    monthly,
+    hourly,
+    workday,
+    workTime,
+    availableMargin,
+    purchaseAfterMargin,
+    perUseCost,
+    holdingDailyCost,
+    emergency,
+    savings,
+    priceField,
+    frequency,
+    holding,
+  ]) {
     if (item && item !== "omit" && item.display) addCitation(citations, item.display);
   }
 
@@ -213,11 +229,14 @@ function publicField(field: FactField): FactField {
     unit: field.unit,
     evidence: field.evidence,
     formula: field.formula,
-    exact: field.exact === null ? null : {
-      numerator: field.exact.numerator,
-      denominator: field.exact.denominator,
-      decimal: field.exact.decimal,
-    },
+    exact:
+      field.exact === null
+        ? null
+        : {
+            numerator: field.exact.numerator,
+            denominator: field.exact.denominator,
+            decimal: field.exact.decimal,
+          },
     reason: field.reason,
   };
 }
@@ -238,14 +257,7 @@ function displayYuan(exact: ExactValue): string {
   return exact.decimal.endsWith(".00") ? exact.decimal.slice(0, -3) : exact.decimal;
 }
 
-function moneyField(
-  cents: bigint,
-  unit: string,
-  evidence: FactEvidence,
-  formula: string,
-  reason: string | null,
-  divisor = 1n,
-): FactField {
+function moneyField(cents: bigint, unit: string, evidence: FactEvidence, formula: string, reason: string | null, divisor = 1n): FactField {
   const exact = exactValueFromRatio(cents, 100n * divisor);
   return { display: displayYuan(exact), unit, evidence, formula, exact, reason };
 }
@@ -256,7 +268,14 @@ function fieldFromExact(exact: ExactValue, unit: string, evidence: FactEvidence,
 }
 
 function fromDecision(
-  result: { readonly availability: string; readonly evidenceStatus: FactEvidence; readonly exact: ExactValue | null; readonly display: string | null } | undefined,
+  result:
+    | {
+        readonly availability: string;
+        readonly evidenceStatus: FactEvidence;
+        readonly exact: ExactValue | null;
+        readonly display: string | null;
+      }
+    | undefined,
   unit: string,
   formula: string,
   reason: string,
@@ -323,9 +342,7 @@ function perUse(priceCents: bigint, days: bigint, period: "day" | "week", freque
     display: displayYuan(exact),
     unit: "元/次",
     evidence: "estimated",
-    formula: period === "day"
-      ? "购买价格 ÷（已确认持有天数 × 每天次数）"
-      : "购买价格 ÷（已确认持有天数 × 每周次数 ÷ 7）",
+    formula: period === "day" ? "购买价格 ÷（已确认持有天数 × 每天次数）" : "购买价格 ÷（已确认持有天数 × 每周次数 ÷ 7）",
     exact,
     reason: null,
   };
@@ -358,9 +375,15 @@ const OPTIONAL_FACT_FIELDS = ["emergencyFund", "otherSavings", "frequencyCount",
 const FORBIDDEN_FACT_KEYS = ["perSecondIncome", "todayIncome", "todayElapsed", "perSecond", "holdingSuggestion", "suggestion"] as const;
 
 export function isFactCard(value: unknown): value is FactCard {
-  if (!isRecord(value) || value.format !== FACT_CARD_FORMAT || value.currency !== "CNY" || value.ruleset !== PURCHASE_RULESET_VERSION) return false;
+  if (!isRecord(value) || value.format !== FACT_CARD_FORMAT || value.currency !== "CNY" || value.ruleset !== PURCHASE_RULESET_VERSION)
+    return false;
   if (FORBIDDEN_FACT_KEYS.some((key) => Object.hasOwn(value, key))) return false;
-  if (!Array.isArray(value.citations) || value.citations.length > 64 || value.citations.some((item) => typeof item !== "string" || item.length > 64)) return false;
+  if (
+    !Array.isArray(value.citations) ||
+    value.citations.length > 64 ||
+    value.citations.some((item) => typeof item !== "string" || item.length > 64)
+  )
+    return false;
   if (typeof value.timeZone !== "string" || (value.comparisonMonth !== null && typeof value.comparisonMonth !== "string")) return false;
   for (const key of REQUIRED_FACT_FIELDS) {
     if (!isFactField(value[key])) return false;
@@ -378,10 +401,12 @@ function isFactField(value: unknown): value is FactField {
   if (typeof value.evidence !== "string" || !(FACT_EVIDENCE as readonly string[]).includes(value.evidence)) return false;
   if (!(value.reason === null || typeof value.reason === "string")) return false;
   if (value.exact === null) return value.display === null;
-  return isRecord(value.exact)
-    && typeof value.exact.numerator === "string"
-    && typeof value.exact.denominator === "string"
-    && typeof value.exact.decimal === "string";
+  return (
+    isRecord(value.exact) &&
+    typeof value.exact.numerator === "string" &&
+    typeof value.exact.denominator === "string" &&
+    typeof value.exact.decimal === "string"
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

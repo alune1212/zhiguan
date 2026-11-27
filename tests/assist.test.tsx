@@ -45,12 +45,12 @@ describe("conversation assist flow", () => {
         purchaseAmount: answer("3000", "三千元", "present"),
       },
     };
-    expect(parseAssistResponse(body, "税后到手八千，想买三千元的相机。" )).toEqual(body);
-    expect(parseAssistResponse({ ...body, extra: true }, "税后到手八千，想买三千元的相机。" )).toBeNull();
-    expect(parseAssistResponse({ fields: { ...body.fields, invented: answer("1", "到手", "present") } }, "到手" )).toBeNull();
-    expect(parseAssistResponse({ fields: { income: { ...body.fields.income, privateReason: "x" } } }, "到手八千" )).toBeNull();
-    expect(parseAssistResponse({ fields: { income: answer("8000", "原话里没有", "present") } }, "八千" )).toBeNull();
-    expect(parseAssistResponse({ fields: { income: answer("8000", "八千", "ambiguous") } }, "八千" )).toBeNull();
+    expect(parseAssistResponse(body, "税后到手八千，想买三千元的相机。")).toEqual(body);
+    expect(parseAssistResponse({ ...body, extra: true }, "税后到手八千，想买三千元的相机。")).toBeNull();
+    expect(parseAssistResponse({ fields: { ...body.fields, invented: answer("1", "到手", "present") } }, "到手")).toBeNull();
+    expect(parseAssistResponse({ fields: { income: { ...body.fields.income, privateReason: "x" } } }, "到手八千")).toBeNull();
+    expect(parseAssistResponse({ fields: { income: answer("8000", "原话里没有", "present") } }, "八千")).toBeNull();
+    expect(parseAssistResponse({ fields: { income: answer("8000", "八千", "ambiguous") } }, "八千")).toBeNull();
   });
 
   it("applies a mixed response as one shared draft and keeps each estimate attached to its value", () => {
@@ -118,13 +118,7 @@ describe("conversation assist flow", () => {
     expect(unresolved.input).toMatchObject({ income: "", purchaseAmount: "" });
     expect(unresolved.estimatedValues).toMatchObject({ income: null, purchaseAmount: null });
 
-    const selectedIncome = restoreAssistMoneyFields(
-      unresolved.input,
-      unresolved.estimatedValues,
-      existing,
-      estimates,
-      ["purchaseAmount"],
-    );
+    const selectedIncome = restoreAssistMoneyFields(unresolved.input, unresolved.estimatedValues, existing, estimates, ["purchaseAmount"]);
     expect(selectedIncome.input).toMatchObject({
       income: "",
       purchaseAmount: "3000",
@@ -132,13 +126,10 @@ describe("conversation assist flow", () => {
     });
     expect(selectedIncome.estimatedValues).toMatchObject({ income: null, purchaseAmount: "3000" });
 
-    const skipped = restoreAssistMoneyFields(
-      unresolved.input,
-      unresolved.estimatedValues,
-      existing,
-      estimates,
-      ["income", "purchaseAmount"],
-    );
+    const skipped = restoreAssistMoneyFields(unresolved.input, unresolved.estimatedValues, existing, estimates, [
+      "income",
+      "purchaseAmount",
+    ]);
     expect(skipped.input).toMatchObject({ income: "8000", purchaseAmount: "3000" });
     expect(skipped.estimatedValues).toMatchObject({ income: "8000", purchaseAmount: "3000" });
   });
@@ -193,7 +184,12 @@ describe("conversation assist flow", () => {
     expect(nextAssistQuestion({ ...coreComplete, fixedCostCoverage: "partial" }, state, true)).toBeNull();
     const unknownCoverage = { ...coreComplete, fixedExpenses: "3000", fixedCostCoverage: "unknown" as const };
     expect(nextAssistQuestion(unknownCoverage, state, true)).toBeNull();
-    const excluded = { ...coreComplete, fixedExpenses: "3000", fixedCostCoverage: "complete" as const, purchaseIncluded: "excluded" as const };
+    const excluded = {
+      ...coreComplete,
+      fixedExpenses: "3000",
+      fixedCostCoverage: "complete" as const,
+      purchaseIncluded: "excluded" as const,
+    };
     expect(nextAssistQuestion(excluded, state, true)).toBeNull();
   });
 
@@ -285,12 +281,22 @@ describe("conversation assist flow", () => {
   });
 
   it("uses local quick answers without promoting estimates and keeps per-field estimates after confirmation", () => {
-    const current: DecisionInput = { ...blankInput, income: "8000", taxBasis: "after-tax", evidence: { ...blankInput.evidence, income: "estimated" } };
+    const current: DecisionInput = {
+      ...blankInput,
+      income: "8000",
+      taxBasis: "after-tax",
+      evidence: { ...blankInput.evidence, income: "estimated" },
+    };
     const quick = applyQuickAssistAnswer(current, "fixedCostCoverage", "partial");
     expect(quick.fixedCostCoverage).toBe("partial");
     const values = { ...EMPTY_ASSIST_ESTIMATES, income: "8000", workHours: "160", fixedExpenses: "0" };
     const final = finalizeAssistInput({ ...current, workHours: "160", fixedExpenses: "0", purchaseAmount: "1000" }, values, false);
-    expect(final.evidence).toMatchObject({ income: "estimated", workHours: "estimated", fixedExpenses: "estimated", purchaseAmount: "user-confirmed" });
+    expect(final.evidence).toMatchObject({
+      income: "estimated",
+      workHours: "estimated",
+      fixedExpenses: "estimated",
+      purchaseAmount: "user-confirmed",
+    });
     expect(finalizeAssistInput(final, values, true).evidence.purchaseAmount).toBe("estimated");
   });
 
@@ -298,11 +304,7 @@ describe("conversation assist flow", () => {
     expect(areNumericValuesEquivalent("income", "8000", "8000.00")).toBe(true);
     expect(areNumericValuesEquivalent("workHours", "8", "8.000")).toBe(true);
     expect(areNumericValuesEquivalent("fixedExpenses", "3000", "3000.01")).toBe(false);
-    const formatted = finalizeAssistInput(
-      { ...blankInput, income: "8000.00" },
-      { ...EMPTY_ASSIST_ESTIMATES, income: "8000.00" },
-      false,
-    );
+    const formatted = finalizeAssistInput({ ...blankInput, income: "8000.00" }, { ...EMPTY_ASSIST_ESTIMATES, income: "8000.00" }, false);
     expect(formatted.evidence.income).toBe("estimated");
   });
 

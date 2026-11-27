@@ -20,7 +20,19 @@ const PRESSURE_PHRASES = [
   "你这种收入",
 ] as const;
 
-const VERDICT_PHRASES = ["应该买", "应该不买", "不该买", "值得买", "建议购买", "建议买", "不值得", "别买", "不要买", "必须买", "赶紧买"] as const;
+const VERDICT_PHRASES = [
+  "应该买",
+  "应该不买",
+  "不该买",
+  "值得买",
+  "建议购买",
+  "建议买",
+  "不值得",
+  "别买",
+  "不要买",
+  "必须买",
+  "赶紧买",
+] as const;
 
 const ARABIC_NUMBER = /[¥￥]?-?\d{1,3}(?:[,，]\d{3})+(?:\.\d+)?|[¥￥]?-?\d+(?:\.\d+)?/gu;
 const CHINESE_NUMBER = /[零〇一二两三四五六七八九十百千万亿]+(?=\s*(?:元|块|小时|天|次|%))/gu;
@@ -96,7 +108,10 @@ function hasVerdict(text: string): boolean {
 }
 
 export function splitSentences(text: string): string[] {
-  return text.split(/[。！？!?；;\n]+/u).map((sentence) => sentence.trim()).filter((sentence) => sentence.length > 0);
+  return text
+    .split(/[。！？!?；;\n]+/u)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 0);
 }
 
 export function checkSentence(text: string, citations: readonly string[]): SpeechSentence {
@@ -128,7 +143,10 @@ export function isUsableSentence(sentence: SpeechSentence): boolean {
 }
 
 export function usableText(sentences: readonly SpeechSentence[]): string {
-  return sentences.filter(isUsableSentence).map((sentence) => sentence.text).join("。");
+  return sentences
+    .filter(isUsableSentence)
+    .map((sentence) => sentence.text)
+    .join("。");
 }
 
 export function sentenceNote(sentence: SpeechSentence): string | null {

@@ -5,7 +5,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../server/app";
-import { PERSONA_INSTRUCTION, SYNTHESIS_INSTRUCTION, personaTurnPayload, renderPreview, synthesisPayload, cardForDiscussion } from "../src/domain/discussion-payload";
+import {
+  PERSONA_INSTRUCTION,
+  SYNTHESIS_INSTRUCTION,
+  personaTurnPayload,
+  renderPreview,
+  synthesisPayload,
+  cardForDiscussion,
+} from "../src/domain/discussion-payload";
 import { buildFactCard } from "../src/domain/fact-card";
 import { defaultProfile } from "../src/domain/income";
 import { defaultPersonas } from "../src/domain/personas";
@@ -29,13 +36,18 @@ function card() {
   return result.card;
 }
 
-function chatCompletion(content: unknown, extras?: { readonly model?: string; readonly finishReason?: string; readonly raw?: string }): string {
+function chatCompletion(
+  content: unknown,
+  extras?: { readonly model?: string; readonly finishReason?: string; readonly raw?: string },
+): string {
   return JSON.stringify({
     model: extras?.model ?? "deepseek-flash",
-    choices: [{
-      finish_reason: extras?.finishReason ?? "stop",
-      message: { content: extras?.raw ?? JSON.stringify(content) },
-    }],
+    choices: [
+      {
+        finish_reason: extras?.finishReason ?? "stop",
+        message: { content: extras?.raw ?? JSON.stringify(content) },
+      },
+    ],
   });
 }
 
@@ -79,13 +91,16 @@ describe("discussion server", () => {
     const fetchImpl = vi.fn();
     const logs: string[] = [];
     const app = createApp({ env: {}, fetchImpl, log: (category) => logs.push(category) });
-    const response = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: card(),
-      category: "家电",
-      reason: "旧的坏了，这句话不能出现在日志里",
-      persona: defaultPersonas()[0],
-      round: 1,
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/discussion/persona",
+      request("/api/discussion/persona", {
+        factCard: card(),
+        category: "家电",
+        reason: "旧的坏了，这句话不能出现在日志里",
+        persona: defaultPersonas()[0],
+        round: 1,
+      }),
+    );
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "unavailable" });
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -112,7 +127,10 @@ describe("discussion server", () => {
       requestUrl = String(input);
       outbound = String(init?.body ?? "");
       authorization = new Headers(init?.headers).get("authorization") ?? "";
-      return new Response(chatCompletion({ personaId: family.id, points: ["相当于 16.00 小时"] }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(chatCompletion({ personaId: family.id, points: ["相当于 16.00 小时"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     };
     const app = createApp({
       env: { DEEPSEEK_API_KEY: secret, DEEPSEEK_API_BASE: "https://api.deepseek.com" },
@@ -120,24 +138,30 @@ describe("discussion server", () => {
       log: (category) => logs.push(category),
     });
     const leaked = "设定泄漏标记";
-    const rejected = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: { ...card(), holdingSuggestion: 1825 },
-      category: "家电",
-      reason: "旧的坏了",
-      persona: family,
-      round: 1,
-      otherPersona: { name: "伴侣", personality: leaked },
-    }));
+    const rejected = await app.request(
+      "http://127.0.0.1:4174/api/discussion/persona",
+      request("/api/discussion/persona", {
+        factCard: { ...card(), holdingSuggestion: 1825 },
+        category: "家电",
+        reason: "旧的坏了",
+        persona: family,
+        round: 1,
+        otherPersona: { name: "伴侣", personality: leaked },
+      }),
+    );
     expect(rejected.status).toBe(400);
     expect(outbound).toBe("");
 
-    const response = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: card(),
-      category: "家电",
-      reason: "旧的坏了",
-      persona: family,
-      round: 1,
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/discussion/persona",
+      request("/api/discussion/persona", {
+        factCard: card(),
+        category: "家电",
+        reason: "旧的坏了",
+        persona: family,
+        round: 1,
+      }),
+    );
     expect(response.status).toBe(200);
     const text = await response.text();
     expect(text).toContain("相当于 16.00 小时");
@@ -162,20 +186,29 @@ describe("discussion server", () => {
     let outbound = "";
     const fetchImpl: typeof fetch = async (input, init) => {
       outbound = `${String(input)}\n${String(init?.body ?? "")}`;
-      return new Response(chatCompletion({ item: "吸尘器", price: "1000", category: "家电", priceApproximate: false, advice: "应该买" }), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(chatCompletion({ item: "吸尘器", price: "1000", category: "家电", priceApproximate: false, advice: "应该买" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     };
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: () => undefined });
-    const rejected = await app.request("http://127.0.0.1:4174/api/parse", request("/api/parse", {
-      text: "想买一台吸尘器，1000 元，家电",
-      income: "10000",
-      factCard: card(),
-    }));
+    const rejected = await app.request(
+      "http://127.0.0.1:4174/api/parse",
+      request("/api/parse", {
+        text: "想买一台吸尘器，1000 元，家电",
+        income: "10000",
+        factCard: card(),
+      }),
+    );
     expect(rejected.status).toBe(400);
     expect(outbound).toBe("");
 
-    const response = await app.request("http://127.0.0.1:4174/api/parse", request("/api/parse", {
-      text: "想买一台吸尘器，1000 元，家电",
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/parse",
+      request("/api/parse", {
+        text: "想买一台吸尘器，1000 元，家电",
+      }),
+    );
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ item: "吸尘器", price: "1000", category: "家电", priceApproximate: false });
     expect(outbound).toContain("https://api.deepseek.com/chat/completions");
@@ -202,13 +235,16 @@ describe("discussion server", () => {
       return new Response("provider down", { status: 500 });
     };
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: (category) => logs.push(category) });
-    const response = await app.request("http://127.0.0.1:4174/api/discussion/synthesis", request("/api/discussion/synthesis", {
-      factCard: card(),
-      category: "家电",
-      reason: "旧的坏了，不要写进日志",
-      personas: defaultPersonas().filter((persona) => persona.enabled),
-      speeches: [{ personaId: "family", name: "家人", text: "旧的坏了", personality: "设定泄漏标记" }],
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/discussion/synthesis",
+      request("/api/discussion/synthesis", {
+        factCard: card(),
+        category: "家电",
+        reason: "旧的坏了，不要写进日志",
+        personas: defaultPersonas().filter((persona) => persona.enabled),
+        speeches: [{ personaId: "family", name: "家人", text: "旧的坏了", personality: "设定泄漏标记" }],
+      }),
+    );
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: "service_failed" });
     expect(logs).toEqual(["discussion_service_failed"]);
@@ -228,16 +264,23 @@ describe("discussion server", () => {
 
   it("does not accept a dissenter who gives no dissent", async () => {
     const logs: string[] = [];
-    const fetchImpl: typeof fetch = async () => new Response(chatCompletion({ personaId: "future-self", points: ["先看工时"] }), { status: 200, headers: { "content-type": "application/json" } });
+    const fetchImpl: typeof fetch = async () =>
+      new Response(chatCompletion({ personaId: "future-self", points: ["先看工时"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: (category) => logs.push(category) });
     const dissenter = defaultPersonas().find((persona) => persona.id === "future-self");
-    const response = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: card(),
-      category: "家电",
-      reason: "旧的坏了",
-      persona: dissenter,
-      round: 1,
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/discussion/persona",
+      request("/api/discussion/persona", {
+        factCard: card(),
+        category: "家电",
+        reason: "旧的坏了",
+        persona: dissenter,
+        round: 1,
+      }),
+    );
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: "service_failed" });
     expect(logs).toEqual(["discussion_output_invalid"]);
@@ -252,7 +295,8 @@ describe("discussion server", () => {
       chatCompletion({ item: "吸尘器", price: "1000", category: "家电", priceApproximate: false }, { model: "deepseek-chat" }),
       chatCompletion({ personaId: "family", points: ["先看余量"], pushback: hidden }),
     ];
-    const fetchImpl: typeof fetch = async () => new Response(replies.shift() ?? "", { status: 200, headers: { "content-type": "application/json" } });
+    const fetchImpl: typeof fetch = async () =>
+      new Response(replies.shift() ?? "", { status: 200, headers: { "content-type": "application/json" } });
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: (category) => logs.push(category) });
     const family = defaultPersonas()[0]!;
     const personaBody = {
@@ -279,7 +323,11 @@ describe("discussion server", () => {
     const logs: string[] = [];
     const hidden = "格式坏了的正文标记";
     const steps = [
-      () => new Response(chatCompletion(null, { raw: `{"broken":${hidden}` }), { status: 200, headers: { "content-type": "application/json" } }),
+      () =>
+        new Response(chatCompletion(null, { raw: `{"broken":${hidden}` }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
       () => {
         throw new Error("network down");
       },
@@ -321,10 +369,10 @@ describe("discussion server", () => {
       expect(body.temperature).toBe(0);
       expect(body.max_tokens).toBe(256);
       const model = models.shift() ?? "";
-      return new Response(chatCompletion(
-        { item: "吸尘器", price: null, category: null, priceApproximate: false },
-        { model },
-      ), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(chatCompletion({ item: "吸尘器", price: null, category: null, priceApproximate: false }, { model }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     };
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: (category) => logs.push(category) });
     const accepted = ["DeepSeek-V4.1-Flash-1017", "deepseek-v4-flash"];
@@ -333,13 +381,29 @@ describe("discussion server", () => {
       expect(response.status, model).toBe(200);
       expect(await response.json()).toEqual({ item: "吸尘器", price: null, category: null, priceApproximate: false });
     }
-    for (const model of ["deepseek-chat", "DeepSeek-V4-Pro", "deepseek-v4-pro", "deepseek-v4-flash-vision-exp", "deepseek-v4-flashy", "xdeepseek-v4-flash"]) {
+    for (const model of [
+      "deepseek-chat",
+      "DeepSeek-V4-Pro",
+      "deepseek-v4-pro",
+      "deepseek-v4-flash-vision-exp",
+      "deepseek-v4-flashy",
+      "xdeepseek-v4-flash",
+    ]) {
       const response = await app.request("http://127.0.0.1:4174/api/parse", request("/api/parse", { text: "想买一台吸尘器" }));
       expect(response.status, model).toBe(502);
       expect(await response.json()).toEqual({ error: "service_failed" });
     }
     expect(logs).toEqual(["model_mismatch", "model_mismatch", "model_mismatch", "model_mismatch", "model_mismatch", "model_mismatch"]);
-    expect(sent).toEqual(["deepseek-flash", "deepseek-flash", "deepseek-flash", "deepseek-flash", "deepseek-flash", "deepseek-flash", "deepseek-flash", "deepseek-flash"]);
+    expect(sent).toEqual([
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+      "deepseek-flash",
+    ]);
     expect(logs.join("")).not.toContain(secret);
   });
 
@@ -359,34 +423,41 @@ describe("discussion server", () => {
       const body = sentChat(raw);
       if (body.max_tokens === 1024) personaRaw = raw;
       else synthesisRaw = raw;
-      const content = body.max_tokens === 1024
-        ? { personaId: family.id, points: ["先看余量"] }
-        : {
-          leaning: "lean-wait",
-          reasons: ["再看一次"],
-          risks: ["可能用不上"],
-          changeConditions: ["如果现有的彻底不能用，就买"],
-          disagreements: ["还没对齐"],
-        };
+      const content =
+        body.max_tokens === 1024
+          ? { personaId: family.id, points: ["先看余量"] }
+          : {
+              leaning: "lean-wait",
+              reasons: ["再看一次"],
+              risks: ["可能用不上"],
+              changeConditions: ["如果现有的彻底不能用，就买"],
+              disagreements: ["还没对齐"],
+            };
       return new Response(chatCompletion(content), { status: 200, headers: { "content-type": "application/json" } });
     };
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: () => undefined });
-    const personaResponse = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: sharedCard,
-      category: "家电",
-      reason: "旧的坏了",
-      persona: family,
-      round: 1,
-    }));
+    const personaResponse = await app.request(
+      "http://127.0.0.1:4174/api/discussion/persona",
+      request("/api/discussion/persona", {
+        factCard: sharedCard,
+        category: "家电",
+        reason: "旧的坏了",
+        persona: family,
+        round: 1,
+      }),
+    );
     expect(personaResponse.status).toBe(200);
     const synthesisInput = synthesisPayload(card(), "家电", "旧的坏了", personas, speeches);
-    const synthesisResponse = await app.request("http://127.0.0.1:4174/api/discussion/synthesis", request("/api/discussion/synthesis", {
-      factCard: synthesisInput.factCard,
-      category: synthesisInput.category,
-      reason: synthesisInput.reason,
-      personas: synthesisInput.personas,
-      speeches: synthesisInput.speeches,
-    }));
+    const synthesisResponse = await app.request(
+      "http://127.0.0.1:4174/api/discussion/synthesis",
+      request("/api/discussion/synthesis", {
+        factCard: synthesisInput.factCard,
+        category: synthesisInput.category,
+        reason: synthesisInput.reason,
+        personas: synthesisInput.personas,
+        speeches: synthesisInput.speeches,
+      }),
+    );
     expect(synthesisResponse.status).toBe(200);
 
     const personaBody = sentChat(personaRaw);
@@ -465,7 +536,10 @@ describe("discussion server", () => {
   it("rejects a declared body larger than the limit", async () => {
     const fetchImpl = vi.fn();
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: () => undefined });
-    const response = await app.request("http://127.0.0.1:4174/api/parse", request("/api/parse", { text: "吸尘器" }, { "content-length": "48001" }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/parse",
+      request("/api/parse", { text: "吸尘器" }, { "content-length": "48001" }),
+    );
     expect(response.status).toBe(413);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -473,9 +547,12 @@ describe("discussion server", () => {
   it("rejects an oversized parse body before calling DeepSeek", async () => {
     const fetchImpl = vi.fn();
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: () => undefined });
-    const response = await app.request("http://127.0.0.1:4174/api/parse", request("/api/parse", {
-      text: "字".repeat(48_001),
-    }));
+    const response = await app.request(
+      "http://127.0.0.1:4174/api/parse",
+      request("/api/parse", {
+        text: "字".repeat(48_001),
+      }),
+    );
     expect(response.status).toBe(400);
     expect(fetchImpl).not.toHaveBeenCalled();
   });

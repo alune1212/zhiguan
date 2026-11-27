@@ -18,19 +18,26 @@ export function parseAnimatedAmount(decimal: string | null | undefined): { value
   if (cents > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const value = Number(decimal);
   const exactDisplay = `${(cents / 100n).toLocaleString("en-US")}.${(cents % 100n).toString().padStart(2, "0")}`;
-  return Number.isFinite(value) && Number.isSafeInteger(Math.round(value * 100))
-    && BigInt(Math.round(value * 100)) === cents && motionFormatter.format(value) === exactDisplay
-    ? { value, cents } : null;
+  return Number.isFinite(value) &&
+    Number.isSafeInteger(Math.round(value * 100)) &&
+    BigInt(Math.round(value * 100)) === cents &&
+    motionFormatter.format(value) === exactDisplay
+    ? { value, cents }
+    : null;
 }
 
 export function shouldAnimateIncome(previous: IncomeMotionFrame | null, next: IncomeMotionFrame | null): boolean {
-  return previous !== null && next !== null
-    && previous.profile === next.profile
-    && previous.localDate === next.localDate
-    && previous.generation === next.generation
-    && next.second === previous.second + 1
-    && previous.workState === "working" && next.workState === "working"
-    && next.cents > previous.cents;
+  return (
+    previous !== null &&
+    next !== null &&
+    previous.profile === next.profile &&
+    previous.localDate === next.localDate &&
+    previous.generation === next.generation &&
+    next.second === previous.second + 1 &&
+    previous.workState === "working" &&
+    next.workState === "working" &&
+    next.cents > previous.cents
+  );
 }
 
 export function isPausedIncomeCurrent(

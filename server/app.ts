@@ -70,7 +70,10 @@ export function createApp(options: ServerOptions): Hono {
     const body = await readJson(c);
     const turn = body ? personaRequest(body) : null;
     if (!turn) return c.json({ error: "invalid_input" }, 400);
-    const completed = await complete(resolved, fetchImpl, log, "discussion", PERSONA_INSTRUCTION, turn.payload, { temperature: 0.3, maxTokens: 1024 });
+    const completed = await complete(resolved, fetchImpl, log, "discussion", PERSONA_INSTRUCTION, turn.payload, {
+      temperature: 0.3,
+      maxTokens: 1024,
+    });
     if (!completed) return c.json({ error: "service_failed" }, 502);
     const parsed = parsePersonaOutput(completed.value, turn.payload.persona.id, turn.payload.persona.stance);
     if (!parsed) {
@@ -86,7 +89,10 @@ export function createApp(options: ServerOptions): Hono {
     const body = await readJson(c);
     const payload = body ? synthesisRequest(body) : null;
     if (!payload) return c.json({ error: "invalid_input" }, 400);
-    const completed = await complete(resolved, fetchImpl, log, "discussion", SYNTHESIS_INSTRUCTION, payload, { temperature: 0.3, maxTokens: 1536 });
+    const completed = await complete(resolved, fetchImpl, log, "discussion", SYNTHESIS_INSTRUCTION, payload, {
+      temperature: 0.3,
+      maxTokens: 1536,
+    });
     if (!completed) return c.json({ error: "service_failed" }, 502);
     const parsed = parseSynthesisOutput(completed.value);
     if (!parsed) {
@@ -257,14 +263,17 @@ function speechList(value: unknown): CitedSpeech[] | null {
   if (!Array.isArray(value) || value.length > 5) return null;
   const speeches: CitedSpeech[] = [];
   for (const item of value) {
-    if (!isRecord(item) || typeof item.personaId !== "string" || typeof item.name !== "string" || typeof item.text !== "string") return null;
+    if (!isRecord(item) || typeof item.personaId !== "string" || typeof item.name !== "string" || typeof item.text !== "string")
+      return null;
     if ([...item.text].length > 4000 || [...item.name].length > 80) return null;
     speeches.push({ personaId: item.personaId, name: item.name, text: item.text });
   }
   return speeches;
 }
 
-function sanitizeParse(value: unknown): { item: string | null; price: string | null; category: string | null; priceApproximate: boolean } | null {
+function sanitizeParse(
+  value: unknown,
+): { item: string | null; price: string | null; category: string | null; priceApproximate: boolean } | null {
   if (!isRecord(value)) return null;
   return {
     item: optionalText(value.item, 80),
@@ -274,7 +283,9 @@ function sanitizeParse(value: unknown): { item: string | null; price: string | n
   };
 }
 
-async function readJson(c: { req: { header: (name: string) => string | undefined; text: () => Promise<string> } }): Promise<Record<string, unknown> | null> {
+async function readJson(c: {
+  req: { header: (name: string) => string | undefined; text: () => Promise<string> };
+}): Promise<Record<string, unknown> | null> {
   const contentType = c.req.header("content-type")?.split(";")[0]?.trim();
   if (contentType !== "application/json") return null;
   let raw = "";
@@ -292,7 +303,9 @@ async function readJson(c: { req: { header: (name: string) => string | undefined
   }
 }
 
-function modelChoice(payload: unknown): { readonly model: string | null; readonly finishReason: string | null; readonly content: string | null } | null {
+function modelChoice(
+  payload: unknown,
+): { readonly model: string | null; readonly finishReason: string | null; readonly content: string | null } | null {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) return null;
   const choice: unknown = payload.choices[0];
   if (!isRecord(choice) || !isRecord(choice.message)) return null;

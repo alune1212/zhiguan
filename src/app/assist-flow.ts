@@ -1,10 +1,4 @@
-import {
-  parseAmount,
-  parseWorkHours,
-  type DecisionInput,
-  type NumericField,
-  type WorkTimeInput,
-} from "../domain/calculation";
+import { parseAmount, parseWorkHours, type DecisionInput, type NumericField, type WorkTimeInput } from "../domain/calculation";
 
 export const ASSIST_FIELD_NAMES = [
   "income",
@@ -44,9 +38,7 @@ export const EMPTY_ASSIST_ESTIMATES: AssistEstimatedValues = {
 };
 
 export function assistEstimatesFromInput(input: DecisionInput): AssistEstimatedValues {
-  const estimate = (field: NumericField) => input.evidence[field] === "estimated" && input[field].trim()
-    ? input[field]
-    : null;
+  const estimate = (field: NumericField) => (input.evidence[field] === "estimated" && input[field].trim() ? input[field] : null);
   return {
     income: estimate("income"),
     workHours: estimate("workHours"),
@@ -60,8 +52,7 @@ export function areNumericValuesEquivalent(field: NumericField, left: string, ri
   if (field === "workHours") {
     const first = parseWorkHours(left);
     const second = parseWorkHours(right);
-    return first.ok && second.ok
-      && first.value.numerator * second.value.denominator === second.value.numerator * first.value.denominator;
+    return first.ok && second.ok && first.value.numerator * second.value.denominator === second.value.numerator * first.value.denominator;
   }
   const first = parseAmount(left, true);
   const second = parseAmount(right, true);
@@ -79,8 +70,14 @@ function isAssistFieldName(value: string): value is AssistFieldName {
 }
 
 function isAssistStatus(value: unknown): value is AssistStatus {
-  return value === "present" || value === "estimated" || value === "missing"
-    || value === "ambiguous" || value === "unsupported" || value === "unknown";
+  return (
+    value === "present" ||
+    value === "estimated" ||
+    value === "missing" ||
+    value === "ambiguous" ||
+    value === "unsupported" ||
+    value === "unknown"
+  );
 }
 
 function hasOnlyKeys(value: UnknownRecord, allowed: readonly string[]): boolean {
@@ -122,9 +119,9 @@ export function parseAssistResponse(value: unknown, text: string): AssistRespons
   if (!isRecord(value) || !hasOnlyKeys(value, ["fields"]) || !isRecord(value.fields)) return null;
   const fields: AssistFields = {};
   for (const [key, raw] of Object.entries(value.fields)) {
-    if (!isAssistFieldName(key) || !isRecord(raw) || !hasOnlyKeys(raw, ["value", "span", "status"]) || !isAssistStatus(raw.status)) return null;
-    if ((typeof raw.value !== "string" && raw.value !== null)
-      || (typeof raw.span !== "string" && raw.span !== null)) return null;
+    if (!isAssistFieldName(key) || !isRecord(raw) || !hasOnlyKeys(raw, ["value", "span", "status"]) || !isAssistStatus(raw.status))
+      return null;
+    if ((typeof raw.value !== "string" && raw.value !== null) || (typeof raw.span !== "string" && raw.span !== null)) return null;
 
     const field = key;
     const candidate = raw.status === "present" || raw.status === "estimated";
@@ -177,20 +174,19 @@ function writeWorkTimeMode(input: DecisionInput, mode: "custom" | "monthly"): De
 }
 
 function writeSchedulePart(input: DecisionInput, field: "workDaysPerWeek" | "workHoursPerDay", value: string): DecisionInput {
-  const base: DecisionInput = currentMode(input) === "custom"
-    ? input
-    : {
-      ...input,
-      workHours: "",
-      workTime: { mode: "custom" as const, ...scheduleValues(input) },
-      evidence: { ...input.evidence, workHours: "" },
-    };
+  const base: DecisionInput =
+    currentMode(input) === "custom"
+      ? input
+      : {
+          ...input,
+          workHours: "",
+          workTime: { mode: "custom" as const, ...scheduleValues(input) },
+          evidence: { ...input.evidence, workHours: "" },
+        };
   if (base.workTime?.mode !== "custom") return base;
   return {
     ...base,
-    workTime: field === "workDaysPerWeek"
-      ? { ...base.workTime, daysPerWeek: value }
-      : { ...base.workTime, hoursPerDay: value },
+    workTime: field === "workDaysPerWeek" ? { ...base.workTime, daysPerWeek: value } : { ...base.workTime, hoursPerDay: value },
   };
 }
 
@@ -200,7 +196,11 @@ function clearSchedulePart(input: DecisionInput, field: "workDaysPerWeek" | "wor
     return {
       ...input,
       workHours: "",
-      workTime: { mode: "custom", daysPerWeek: field === "workDaysPerWeek" ? "" : values.daysPerWeek, hoursPerDay: field === "workHoursPerDay" ? "" : values.hoursPerDay },
+      workTime: {
+        mode: "custom",
+        daysPerWeek: field === "workDaysPerWeek" ? "" : values.daysPerWeek,
+        hoursPerDay: field === "workHoursPerDay" ? "" : values.hoursPerDay,
+      },
       evidence: { ...input.evidence, workHours: "" },
     };
   }
@@ -217,9 +217,7 @@ function clearSchedulePart(input: DecisionInput, field: "workDaysPerWeek" | "wor
 }
 
 function numericFieldForAssist(field: AssistFieldName): NumericField | null {
-  return field === "income" || field === "workHours" || field === "fixedExpenses" || field === "purchaseAmount"
-    ? field
-    : null;
+  return field === "income" || field === "workHours" || field === "fixedExpenses" || field === "purchaseAmount" ? field : null;
 }
 
 function clearAssistField(input: DecisionInput, field: AssistFieldName): DecisionInput {
@@ -310,12 +308,8 @@ export interface AppliedAssistPatch {
 
 export type AssistMoneyFieldName = "income" | "purchaseAmount";
 
-export function ambiguousMoneyTargetFields(
-  input: DecisionInput,
-  fields: AssistFields,
-): AssistMoneyFieldName[] {
-  return (["income", "purchaseAmount"] as const).filter((field) =>
-    Boolean(input[field].trim()) && fields[field]?.status === "ambiguous");
+export function ambiguousMoneyTargetFields(input: DecisionInput, fields: AssistFields): AssistMoneyFieldName[] {
+  return (["income", "purchaseAmount"] as const).filter((field) => Boolean(input[field].trim()) && fields[field]?.status === "ambiguous");
 }
 
 export function restoreAssistMoneyFields(
@@ -349,17 +343,14 @@ export function finalizeAssistInput(
 }
 
 /** Apply explicit current-turn values while preserving missing fields and clearing unresolved ones. */
-export function applyAssistPatch(
-  input: DecisionInput,
-  previousEstimates: AssistEstimatedValues,
-  fields: AssistFields,
-): AppliedAssistPatch {
+export function applyAssistPatch(input: DecisionInput, previousEstimates: AssistEstimatedValues, fields: AssistFields): AppliedAssistPatch {
   let next = input;
   const estimatedValues = { ...previousEstimates };
   const changedFields: AssistFieldName[] = [];
-  const customModeWithSchedulePatch = fields.workTimeMode?.value === "custom"
-    && (currentMode(input) === "five-day" || currentMode(input) === "six-day")
-    && ([fields.workDaysPerWeek, fields.workHoursPerDay].some((field) => field?.status === "present" || field?.status === "estimated"));
+  const customModeWithSchedulePatch =
+    fields.workTimeMode?.value === "custom" &&
+    (currentMode(input) === "five-day" || currentMode(input) === "six-day") &&
+    [fields.workDaysPerWeek, fields.workHoursPerDay].some((field) => field?.status === "present" || field?.status === "estimated");
   if (customModeWithSchedulePatch) {
     next = {
       ...next,
@@ -389,19 +380,28 @@ export function applyAssistPatch(
 
 export function assistValue(input: DecisionInput, field: AssistFieldName): string {
   switch (field) {
-    case "income": return input.income;
-    case "taxBasis": return input.taxBasis;
-    case "purchaseAmount": return input.purchaseAmount;
+    case "income":
+      return input.income;
+    case "taxBasis":
+      return input.taxBasis;
+    case "purchaseAmount":
+      return input.purchaseAmount;
     case "workTimeMode": {
       const mode = currentMode(input);
       return mode === "custom" || mode === "five-day" || mode === "six-day" ? "custom" : mode === "monthly" ? "monthly" : "";
     }
-    case "workDaysPerWeek": return scheduleValues(input).daysPerWeek;
-    case "workHoursPerDay": return scheduleValues(input).hoursPerDay;
-    case "workHours": return currentMode(input) === "monthly" ? input.workHours : "";
-    case "fixedExpenses": return input.fixedExpenses;
-    case "fixedCostCoverage": return input.fixedCostCoverage;
-    case "purchaseIncluded": return input.purchaseIncluded;
+    case "workDaysPerWeek":
+      return scheduleValues(input).daysPerWeek;
+    case "workHoursPerDay":
+      return scheduleValues(input).hoursPerDay;
+    case "workHours":
+      return currentMode(input) === "monthly" ? input.workHours : "";
+    case "fixedExpenses":
+      return input.fixedExpenses;
+    case "fixedCostCoverage":
+      return input.fixedCostCoverage;
+    case "purchaseIncluded":
+      return input.purchaseIncluded;
   }
 }
 
@@ -427,9 +427,10 @@ export function assistContextFor(
   notes: Partial<Record<AssistFieldName, AssistField>>,
 ): AssistContext {
   if (questionId === null && !hasStarted) return {};
-  const fields = questionId === null
-    ? ["income", "taxBasis", "purchaseAmount", "fixedExpenses", "fixedCostCoverage", "purchaseIncluded"] as const
-    : QUESTION_CONTEXT[questionId];
+  const fields =
+    questionId === null
+      ? (["income", "taxBasis", "purchaseAmount", "fixedExpenses", "fixedCostCoverage", "purchaseIncluded"] as const)
+      : QUESTION_CONTEXT[questionId];
   const context: AssistContext = {};
   for (const field of fields) {
     const value = assistValue(input, field);
@@ -458,18 +459,16 @@ function hasWorkTime(input: DecisionInput): boolean {
   if (mode === "five-day" || mode === "six-day") return true;
   if (mode === "custom") {
     const workTime = input.workTime;
-    return Boolean(workTime?.mode === "custom"
-      && isValidAssistValue("workDaysPerWeek", workTime.daysPerWeek)
-      && isValidAssistValue("workHoursPerDay", workTime.hoursPerDay));
+    return Boolean(
+      workTime?.mode === "custom" &&
+        isValidAssistValue("workDaysPerWeek", workTime.daysPerWeek) &&
+        isValidAssistValue("workHoursPerDay", workTime.hoursPerDay),
+    );
   }
   return mode === "monthly" && isValidAssistValue("workHours", input.workHours);
 }
 
-export function nextAssistQuestion(
-  input: DecisionInput,
-  state: AssistQuestionState,
-  marginRequested: boolean,
-): AssistFieldName | null {
+export function nextAssistQuestion(input: DecisionInput, state: AssistQuestionState, marginRequested: boolean): AssistFieldName | null {
   if (!isValidAssistValue("income", input.income) && mayAsk("income", state)) return "income";
   if (!isValidAssistValue("taxBasis", input.taxBasis) && mayAsk("taxBasis", state)) return "taxBasis";
   if (!isValidAssistValue("purchaseAmount", input.purchaseAmount) && mayAsk("purchaseAmount", state)) return "purchaseAmount";
@@ -480,8 +479,10 @@ export function nextAssistQuestion(
   } else if (!hasWorkTime(input)) {
     if (mode === "custom") {
       const schedule = input.workTime;
-      if (schedule?.mode === "custom" && !isValidAssistValue("workDaysPerWeek", schedule.daysPerWeek) && mayAsk("workDaysPerWeek", state)) return "workDaysPerWeek";
-      if (schedule?.mode === "custom" && !isValidAssistValue("workHoursPerDay", schedule.hoursPerDay) && mayAsk("workHoursPerDay", state)) return "workHoursPerDay";
+      if (schedule?.mode === "custom" && !isValidAssistValue("workDaysPerWeek", schedule.daysPerWeek) && mayAsk("workDaysPerWeek", state))
+        return "workDaysPerWeek";
+      if (schedule?.mode === "custom" && !isValidAssistValue("workHoursPerDay", schedule.hoursPerDay) && mayAsk("workHoursPerDay", state))
+        return "workHoursPerDay";
     } else if (mode === "monthly" && !isValidAssistValue("workHours", input.workHours) && mayAsk("workHours", state)) {
       return "workHours";
     }
@@ -523,9 +524,6 @@ export function advanceAssistQuestion(
   };
 }
 
-export function noteForDraftField(
-  value: string,
-  status: AssistStatus = "present",
-): AssistField {
+export function noteForDraftField(value: string, status: AssistStatus = "present"): AssistField {
   return { value: value || null, span: null, status };
 }

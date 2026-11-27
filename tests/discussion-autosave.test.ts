@@ -75,14 +75,22 @@ describe("discussion autosave leave flush", () => {
     const host = eventHost();
     const writes: string[] = [];
     const stop = bindDiscussionSaveFlush(() => leaveFlush.leave(), { window: host, document: host });
-    leaveFlush.arm(() => writes.push("now"), () => writes.push("later"), 400);
+    leaveFlush.arm(
+      () => writes.push("now"),
+      () => writes.push("later"),
+      400,
+    );
     host.emit("visibilitychange");
     expect(writes).toEqual([]);
     host.emit("pagehide");
     host.visibilityState = "hidden";
     host.emit("visibilitychange");
     expect(writes).toEqual(["now"]);
-    leaveFlush.arm(() => writes.push("route"), () => writes.push("later-route"), 400);
+    leaveFlush.arm(
+      () => writes.push("route"),
+      () => writes.push("later-route"),
+      400,
+    );
     stop();
     expect(writes).toEqual(["now", "route"]);
   });

@@ -55,7 +55,7 @@ async function postJson(path: string, body: unknown, signal?: AbortSignal): Prom
       signal,
     });
     if (!response.ok) return null;
-    return await response.json() as unknown;
+    return (await response.json()) as unknown;
   } catch {
     return null;
   }

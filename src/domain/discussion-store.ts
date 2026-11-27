@@ -86,9 +86,8 @@ export type DiscussionsWriteResult =
   | { readonly status: "unavailable"; readonly reason: "storage-full"; readonly records: number; readonly bytes: number };
 
 export function storageFullNotice(records: number, bytes: number): string {
-  const size = bytes >= 1_000_000
-    ? `${(bytes / 1_000_000).toFixed(bytes >= 10_000_000 ? 0 : 1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+  const size =
+    bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(bytes >= 10_000_000 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
   return `本地讨论空间已满，这次没能写入（${records} 条，约 ${size}）。可以删除旧讨论，或到收入资料页导出备份后再清除，腾出空间。页面上的内容还在，刷新后可能丢失。`;
 }
 
@@ -97,7 +96,10 @@ export function createWriteQueue(): { enqueue(task: () => Promise<void>): Promis
   return {
     enqueue(task) {
       const run = chain.then(task, task);
-      chain = run.then(() => undefined, () => undefined);
+      chain = run.then(
+        () => undefined,
+        () => undefined,
+      );
       return run;
     },
   };
@@ -115,7 +117,8 @@ export function readDiscussions(): DiscussionsReadResult {
 
 export function isDiscussionsDocument(value: unknown): value is DiscussionsDocument {
   if (!hasExactKeys(value, ["format", "revision", "personas", "records"])) return false;
-  if (value.format !== DISCUSSIONS_FORMAT || !isRevision(value.revision) || !Array.isArray(value.personas) || !Array.isArray(value.records)) return false;
+  if (value.format !== DISCUSSIONS_FORMAT || !isRevision(value.revision) || !Array.isArray(value.personas) || !Array.isArray(value.records))
+    return false;
   if (value.records.length > MAX_RECORDS || !value.personas.every(isPersona) || !value.records.every(isRecordValue)) return false;
   return new Set(value.records.map((record) => record.id)).size === value.records.length;
 }
@@ -178,7 +181,10 @@ export async function clearInvalidDiscussions(expectedRaw: string): Promise<Disc
   });
 }
 
-export async function replaceDiscussions(document: DiscussionsDocument | null, expectedRevision: string | null): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
+export async function replaceDiscussions(
+  document: DiscussionsDocument | null,
+  expectedRevision: string | null,
+): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
   if (document !== null && !isDiscussionsDocument(document)) return { status: "invalid", reason: "invalid-document" };
   return withLock(async () => {
     const current = readInsideLock();
@@ -288,7 +294,10 @@ async function withLock<T extends DiscussionsWriteResult | { readonly status: "c
 }
 
 function isRecordValue(value: unknown): value is DiscussionRecord {
-  if (!hasExactKeys(value, ["id", "completedAt", "updatedAt", "factCard", "category", "reason", "personas", "round1", "round2", "decision"])) return false;
+  if (
+    !hasExactKeys(value, ["id", "completedAt", "updatedAt", "factCard", "category", "reason", "personas", "round1", "round2", "decision"])
+  )
+    return false;
   if (!isRevision(value.id) || !isIsoDate(value.completedAt) || !isIsoDate(value.updatedAt)) return false;
   if (!isFactCard(value.factCard) || typeof value.category !== "string" || typeof value.reason !== "string") return false;
   if ([...value.category].length > 40 || [...value.reason].length > 500) return false;
@@ -315,22 +324,30 @@ function isSynthesis(value: unknown): value is StoredSynthesis {
   if (value.status !== "done" && value.status !== "failed") return false;
   if (!(value.leaning === null || (typeof value.leaning === "string" && leaningWording(value.leaning) !== null))) return false;
   if (typeof value.pushbackMissing !== "boolean") return false;
-  return [value.reasons, value.risks, value.changeConditions, value.disagreements].every((list) =>
-    Array.isArray(list) && list.length <= MAX_SYNTHESIS_SENTENCES && list.every(isSentence));
+  return [value.reasons, value.risks, value.changeConditions, value.disagreements].every(
+    (list) => Array.isArray(list) && list.length <= MAX_SYNTHESIS_SENTENCES && list.every(isSentence),
+  );
 }
 
 function isSentence(value: unknown): value is StoredSentence {
-  return hasExactKeys(value, ["text", "numberMismatch", "pressure", "verdict"])
-    && typeof value.text === "string" && [...value.text].length <= 400
-    && typeof value.numberMismatch === "boolean"
-    && typeof value.pressure === "boolean"
-    && typeof value.verdict === "boolean";
+  return (
+    hasExactKeys(value, ["text", "numberMismatch", "pressure", "verdict"]) &&
+    typeof value.text === "string" &&
+    [...value.text].length <= 400 &&
+    typeof value.numberMismatch === "boolean" &&
+    typeof value.pressure === "boolean" &&
+    typeof value.verdict === "boolean"
+  );
 }
 
 function isDecision(value: unknown): value is DiscussionDecision {
-  return hasExactKeys(value, ["code", "rationale"])
-    && typeof value.code === "string" && (DECISION_CODES as readonly string[]).includes(value.code)
-    && typeof value.rationale === "string" && [...value.rationale].length <= MAX_RATIONALE;
+  return (
+    hasExactKeys(value, ["code", "rationale"]) &&
+    typeof value.code === "string" &&
+    (DECISION_CODES as readonly string[]).includes(value.code) &&
+    typeof value.rationale === "string" &&
+    [...value.rationale].length <= MAX_RATIONALE
+  );
 }
 
 function isRevision(value: unknown): value is string {

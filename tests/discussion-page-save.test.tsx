@@ -229,9 +229,10 @@ describe("discussion page save", () => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: () => new Promise((resolve) => {
-          release = resolve;
-        }),
+        request: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
       },
     });
     const deleteButton = [...document.querySelectorAll("button")].find((button) => button.textContent === "删除这条讨论");
@@ -346,9 +347,10 @@ describe("discussion page save", () => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) => new Promise((resolve, reject) => {
-          finishDelete = () => Promise.resolve(callback()).then(resolve, reject);
-        }),
+        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) =>
+          new Promise((resolve, reject) => {
+            finishDelete = () => Promise.resolve(callback()).then(resolve, reject);
+          }),
       },
     });
     await act(async () => {

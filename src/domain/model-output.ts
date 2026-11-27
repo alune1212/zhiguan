@@ -37,11 +37,7 @@ export function isChangeCondition(text: string): boolean {
   return text.includes("如果") && CHANGE_TAILS.some((tail) => text.includes(tail));
 }
 
-export function parsePersonaOutput(
-  value: unknown,
-  expectedPersonaId: string,
-  stance: "ordinary" | "pushback",
-): PersonaModelOutput | null {
+export function parsePersonaOutput(value: unknown, expectedPersonaId: string, stance: "ordinary" | "pushback"): PersonaModelOutput | null {
   if (!isRecord(value)) return null;
   if (value.personaId !== expectedPersonaId) return null;
   const points = stringList(value.points);

@@ -93,16 +93,11 @@ describe("App", () => {
 
   it("puts the work-time conclusion first and keeps income rate as a supplement", () => {
     const output = calculateDecision(baseInput);
-    expect(visibleResultsFor(output, false).map((result) => result.id)).toEqual([
-      "work-time-equivalent",
-      "income-rate",
-    ]);
+    expect(visibleResultsFor(output, false).map((result) => result.id)).toEqual(["work-time-equivalent", "income-rate"]);
     expect(resultText(resultFor(output, "work-time-equivalent"), output.inputErrors)).toBe(
       "按这些数字，这笔钱相当于你工作 16.00 小时的收入。",
     );
-    expect(resultText(resultFor(output, "income-rate"), output.inputErrors)).toBe(
-      "按你填的月收入和工作时间，每小时收入约为 62.50 元。",
-    );
+    expect(resultText(resultFor(output, "income-rate"), output.inputErrors)).toBe("按你填的月收入和工作时间，每小时收入约为 62.50 元。");
   });
 
   it("only exposes optional margin results after the optional section starts", () => {
@@ -113,10 +108,7 @@ describe("App", () => {
       purchaseIncluded: "",
       valueExpectation: "记录期待，但不参与计算",
     });
-    expect(visibleResultsFor(output, false).map((result) => result.id)).toEqual([
-      "work-time-equivalent",
-      "income-rate",
-    ]);
+    expect(visibleResultsFor(output, false).map((result) => result.id)).toEqual(["work-time-equivalent", "income-rate"]);
     expect(visibleResultsFor(output, true).map((result) => result.id)).toEqual([
       "work-time-equivalent",
       "income-rate",
@@ -161,9 +153,7 @@ describe("App", () => {
     };
     const missingOutput = calculateDecision(missingIncome);
     expect(inputErrorText("income", "missing-input")).toBe("填一下每月收入。");
-    expect(resultText(resultFor(missingOutput, "income-rate"), missingOutput.inputErrors)).toBe(
-      "还缺每月收入，所以现在算不了每小时收入。",
-    );
+    expect(resultText(resultFor(missingOutput, "income-rate"), missingOutput.inputErrors)).toBe("还缺每月收入，所以现在算不了每小时收入。");
 
     const missingFixed = calculateDecision({
       ...baseInput,
@@ -223,9 +213,13 @@ describe("App", () => {
 
   it("exports negative results with the existing JSON format and compatibility fields", () => {
     const input: DecisionInput = { ...baseInput, fixedExpenses: "11000" };
-    const exported = JSON.parse(createExportJson(input, calculateDecision(input), {
-      code: "wait", rationale: "再比较一个月", reviewCondition: "下月工资到账后",
-    })) as Record<string, unknown>;
+    const exported = JSON.parse(
+      createExportJson(input, calculateDecision(input), {
+        code: "wait",
+        rationale: "再比较一个月",
+        reviewCondition: "下月工资到账后",
+      }),
+    ) as Record<string, unknown>;
     expect(exported).toMatchObject({
       format: "zhiguan-purchase-decision@1",
       currency: "CNY",
@@ -341,7 +335,12 @@ describe("App", () => {
     expect(resultFor(filledOutput, "work-time-equivalent").display).toBe("16.00 小时");
     expect(resultFor(filledOutput, "work-time-equivalent").evidenceStatus).toBe("user-confirmed");
     const manualExport = JSON.parse(createExportJson(filled, filledOutput, { code: "", rationale: "", reviewCondition: "" }));
-    expect(manualExport.inputs.work_time_basis).toMatchObject({ mode: "monthly", days_per_week: null, hours_per_day: null, conversion: null });
+    expect(manualExport.inputs.work_time_basis).toMatchObject({
+      mode: "monthly",
+      days_per_week: null,
+      hours_per_day: null,
+      conversion: null,
+    });
 
     const unselected = calculateDecision(updateWorkTimeMode(filled, "unselected"));
     expect(unselected.workTime.workHours).toBe("");

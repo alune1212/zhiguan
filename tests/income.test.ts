@@ -28,10 +28,9 @@ function periods(count: number): IncomeProfile["periods"] {
 }
 
 function exceptions(count: number, value: "work" | "rest" = "rest"): IncomeProfile["exceptions"] {
-  return Object.fromEntries(Array.from({ length: count }, (_, index) => [
-    new Date(Date.UTC(2020, 0, index + 1)).toISOString().slice(0, 10),
-    value,
-  ]));
+  return Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [new Date(Date.UTC(2020, 0, index + 1)).toISOString().slice(0, 10), value]),
+  );
 }
 
 describe("income profile", () => {
@@ -107,11 +106,13 @@ describe("income profile", () => {
       timeZone: "Asia/Shanghai",
       scheduleSource: "default",
     });
-    expect(value.periods.reduce((total, period) => {
-      const [startHour, startMinute] = period.start.split(":").map(Number);
-      const [endHour, endMinute] = period.end.split(":").map(Number);
-      return total + (period.endDayOffset * 24 * 60 + endHour * 60 + endMinute) - (startHour * 60 + startMinute);
-    }, 0)).toBe(8 * 60);
+    expect(
+      value.periods.reduce((total, period) => {
+        const [startHour, startMinute] = period.start.split(":").map(Number);
+        const [endHour, endMinute] = period.end.split(":").map(Number);
+        return total + (period.endDayOffset * 24 * 60 + endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+      }, 0),
+    ).toBe(8 * 60);
   });
 
   it.each([
@@ -119,12 +120,35 @@ describe("income profile", () => {
     ["zero income", { income: "0" }, "income", "zero-not-allowed"],
     ["invalid time zone", { timeZone: "Not/A_Real_Zone" }, "timeZone", "invalid-time-zone"],
     ["zero-length period", { periods: [{ start: "09:00", end: "09:00", endDayOffset: 0 }] }, "periods", "zero-length-period"],
-    ["backwards period without next-day marker", { periods: [{ start: "22:00", end: "02:00", endDayOffset: 0 }] }, "periods", "invalid-period"],
-    ["same-day overlap", { periods: [{ start: "09:00", end: "12:00", endDayOffset: 0 }, { start: "11:00", end: "13:00", endDayOffset: 0 }] }, "periods", "overlapping-periods"],
-    ["adjacent-day overlap", {
-      workDays: [1, 2],
-      periods: [{ start: "22:00", end: "02:00", endDayOffset: 1 }, { start: "01:00", end: "09:00", endDayOffset: 0 }],
-    }, "periods", "overlapping-periods"],
+    [
+      "backwards period without next-day marker",
+      { periods: [{ start: "22:00", end: "02:00", endDayOffset: 0 }] },
+      "periods",
+      "invalid-period",
+    ],
+    [
+      "same-day overlap",
+      {
+        periods: [
+          { start: "09:00", end: "12:00", endDayOffset: 0 },
+          { start: "11:00", end: "13:00", endDayOffset: 0 },
+        ],
+      },
+      "periods",
+      "overlapping-periods",
+    ],
+    [
+      "adjacent-day overlap",
+      {
+        workDays: [1, 2],
+        periods: [
+          { start: "22:00", end: "02:00", endDayOffset: 1 },
+          { start: "01:00", end: "09:00", endDayOffset: 0 },
+        ],
+      },
+      "periods",
+      "overlapping-periods",
+    ],
     ["invalid exception date", { exceptions: { "2026-02-30": "rest" } }, "exceptions", "invalid-date"],
   ] as const)("rejects $0", (_name, changes, field, code) => {
     const result = validateProfile(profile(changes));

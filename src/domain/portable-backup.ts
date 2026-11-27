@@ -10,7 +10,12 @@ const MAX_BACKUP_FILE_BYTES = MAX_DOCUMENT_CODE_UNITS * 3;
 
 export type PortableBackup =
   | { readonly status: "valid"; readonly kind: "v1"; readonly document: LocalDataDocument }
-  | { readonly status: "valid"; readonly kind: "v2"; readonly document: LocalDataDocument; readonly discussions: DiscussionsDocument | null }
+  | {
+      readonly status: "valid";
+      readonly kind: "v2";
+      readonly document: LocalDataDocument;
+      readonly discussions: DiscussionsDocument | null;
+    }
   | { readonly status: "invalid"; readonly reason: "malformed" | "unsupported-version" };
 
 export function createPortableBackup(
@@ -22,12 +27,16 @@ export function createPortableBackup(
   if (!Number.isFinite(exportedAt.getTime())) throw new RangeError("invalid-local-data");
   const profile = parseLocalBackup(JSON.stringify(document));
   if (profile.status !== "valid") throw new RangeError("invalid-local-data");
-  return `${JSON.stringify({
-    format: PORTABLE_BACKUP_FORMAT,
-    exported_at: exportedAt.toISOString(),
-    profile: document,
-    discussions,
-  }, null, 2)}\n`;
+  return `${JSON.stringify(
+    {
+      format: PORTABLE_BACKUP_FORMAT,
+      exported_at: exportedAt.toISOString(),
+      profile: document,
+      discussions,
+    },
+    null,
+    2,
+  )}\n`;
 }
 
 export async function parsePortableBackupFile(file: Pick<File, "size" | "text">): Promise<PortableBackup> {

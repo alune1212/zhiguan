@@ -147,26 +147,29 @@ export function renderPreview(input: {
   const speeches = input.validatedSpeeches ?? [];
   const category = input.category.trim();
   const reason = input.reason.trim();
-  const turns = enabled.map((persona) => personaTurnPayload(
-    input.card,
-    category,
-    reason,
-    persona,
-    enabled,
-    input.round,
-    input.round === 2 ? speeches.find((speech) => speech.personaId === persona.id)?.text ?? "" : undefined,
-    input.round === 2 ? speeches.filter((speech) => speech.personaId !== persona.id) : undefined,
-  ));
-  const synthesis = input.round === 2
-    ? synthesisPayload(input.card, category, reason, input.personas, speeches)
-    : {
-      factCard: cardForDiscussion(input.card, enabled),
+  const turns = enabled.map((persona) =>
+    personaTurnPayload(
+      input.card,
       category,
       reason,
-      personas: enabled.map(publicPersona),
-      speeches: "本轮每位人物通过校验的发言。被挡下的句子不会进入综合。",
-      pushbackAvailable: "综合发出时按本轮通过校验的发言计算：反对角色有可用发言则为 true，否则为 false。",
-    };
+      persona,
+      enabled,
+      input.round,
+      input.round === 2 ? (speeches.find((speech) => speech.personaId === persona.id)?.text ?? "") : undefined,
+      input.round === 2 ? speeches.filter((speech) => speech.personaId !== persona.id) : undefined,
+    ),
+  );
+  const synthesis =
+    input.round === 2
+      ? synthesisPayload(input.card, category, reason, input.personas, speeches)
+      : {
+          factCard: cardForDiscussion(input.card, enabled),
+          category,
+          reason,
+          personas: enabled.map(publicPersona),
+          speeches: "本轮每位人物通过校验的发言。被挡下的句子不会进入综合。",
+          pushbackAvailable: "综合发出时按本轮通过校验的发言计算：反对角色有可用发言则为 true，否则为 false。",
+        };
   return [
     `服务商：${PROVIDER_NAME}`,
     `主机名：${input.providerHost}`,
@@ -196,9 +199,7 @@ export function discussionFingerprint(parts: { readonly calendarStamp: string } 
 }
 
 export function visibleDecision(bound: BoundDecision, fingerprint: string): Pick<BoundDecision, "decision" | "rationale"> {
-  return bound.fingerprint === fingerprint
-    ? { decision: bound.decision, rationale: bound.rationale }
-    : { decision: "", rationale: "" };
+  return bound.fingerprint === fingerprint ? { decision: bound.decision, rationale: bound.rationale } : { decision: "", rationale: "" };
 }
 
 export function discussionIsComplete(input: {

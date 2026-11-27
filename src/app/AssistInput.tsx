@@ -1,6 +1,15 @@
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -94,10 +103,23 @@ const FIELD_LABELS: Readonly<Record<AssistFieldName, string>> = {
 };
 
 const SUMMARY_OPTIONS: Partial<Record<AssistFieldName, readonly (readonly [string, string])[]>> = {
-  taxBasis: [["after-tax", "税后（到手）"], ["before-tax", "税前"]],
-  workTimeMode: [["custom", "按每周作息估算"], ["monthly", "直接填每月工时"]],
-  fixedCostCoverage: [["complete", "包含全部"], ["partial", "只包含一部分"], ["unknown", "不确定"]],
-  purchaseIncluded: [["included", "本月付款"], ["excluded", "不在本月付款"]],
+  taxBasis: [
+    ["after-tax", "税后（到手）"],
+    ["before-tax", "税前"],
+  ],
+  workTimeMode: [
+    ["custom", "按每周作息估算"],
+    ["monthly", "直接填每月工时"],
+  ],
+  fixedCostCoverage: [
+    ["complete", "包含全部"],
+    ["partial", "只包含一部分"],
+    ["unknown", "不确定"],
+  ],
+  purchaseIncluded: [
+    ["included", "本月付款"],
+    ["excluded", "不在本月付款"],
+  ],
 };
 
 const MONEY_FIELD_LABELS: Readonly<Record<AssistMoneyFieldName, string>> = {
@@ -211,7 +233,7 @@ export function AssistInput({
     const changedDraft = draftRevision !== previousRevisionRef.current;
     if (changedDraft || manualMode) {
       stopPendingRequest();
-      setStatus((current) => current === "loading" ? "idle" : current);
+      setStatus((current) => (current === "loading" ? "idle" : current));
       setError(null);
     }
     previousRevisionRef.current = draftRevision;
@@ -250,10 +272,10 @@ export function AssistInput({
         [numericField]: value,
         evidence: { ...next.evidence, [numericField]: "" },
       };
-      nextEstimates[numericField] = estimate === currentInput[numericField]
-        && areNumericValuesEquivalent(numericField, currentInput[numericField], value)
-        ? value
-        : null;
+      nextEstimates[numericField] =
+        estimate === currentInput[numericField] && areNumericValuesEquivalent(numericField, currentInput[numericField], value)
+          ? value
+          : null;
     } else if (field === "workDaysPerWeek" || field === "workHoursPerDay") {
       next = applyQuickAssistAnswer(next, field, value);
     } else if (value && isValidAssistValue(field, value)) {
@@ -311,8 +333,13 @@ export function AssistInput({
       const payload: unknown = await result.json();
       const parsed = parseAssistResponse(payload, trimmedText);
       if (!parsed) throw new Error("invalid-response");
-      if (generationRef.current !== generation || controller.signal.aborted
-        || revisionRef.current !== requestRevision || manualModeRef.current) return;
+      if (
+        generationRef.current !== generation ||
+        controller.signal.aborted ||
+        revisionRef.current !== requestRevision ||
+        manualModeRef.current
+      )
+        return;
 
       const applied = applyAssistPatch(currentInput, estimatedValues, parsed.fields);
       const nextNotes: Partial<Record<AssistFieldName, AssistField>> = { ...notes };
@@ -345,9 +372,9 @@ export function AssistInput({
         setPendingMoneyTargetFields([]);
         setPendingMoneyTargetRestore(null);
         const nextQuestion = setNextQuestion(applied.input, nextSkipped, asked, marginRequested, nextFreeTextAmbiguities);
-        setNotice(nextQuestion
-          ? "已整理这段补充，下面只继续问一个必要问题；确认前都可以修改。"
-          : "已整理这段补充，请核对摘要；确认前都可以修改。" );
+        setNotice(
+          nextQuestion ? "已整理这段补充，下面只继续问一个必要问题；确认前都可以修改。" : "已整理这段补充，请核对摘要；确认前都可以修改。",
+        );
       }
     } catch (reason) {
       if (generationRef.current !== generation || revisionRef.current !== requestRevision || manualModeRef.current) return;
@@ -496,12 +523,14 @@ export function AssistInput({
     return (
       <section className="assist-return" aria-label="对话输入">
         <p>价格可以直接填写；想用一句话补充时再打开对话。不会自动发送内容。</p>
-        <Button variant="outline" type="button" onClick={changeModeAndResume}>用一句话补充</Button>
+        <Button variant="outline" type="button" onClick={changeModeAndResume}>
+          用一句话补充
+        </Button>
       </section>
     );
   }
 
-  const currentOptions = currentQuestion ? QUESTION_OPTIONS[currentQuestion] ?? [] : [];
+  const currentOptions = currentQuestion ? (QUESTION_OPTIONS[currentQuestion] ?? []) : [];
   const showSummary = status !== "loading" && (started || inputHasAssistData(currentInput) || Boolean(lastTurn));
   const optionalValuesExist = Boolean(currentInput.fixedExpenses || currentInput.fixedCostCoverage || currentInput.purchaseIncluded);
   const summaryFields = ASSIST_FIELD_NAMES.filter((field) => {
@@ -517,10 +546,15 @@ export function AssistInput({
           <h2 id="assist-title">先说说这次购买</h2>
           <p className="assist-lead">发送后会整理价格、收入和作息；你可以继续补充，也可以直接改摘要。</p>
         </div>
-        <Button variant="ghost" type="button" onClick={switchToManual}>手动填写</Button>
+        <Button variant="ghost" type="button" onClick={switchToManual}>
+          手动填写
+        </Button>
       </div>
 
-      <p className="assist-disclosure">你主动发送时，当前回答、当前问题和理解所需的少量相关字段或原文片段会经本机服务交给 TypeSafe/Jev。不会整体发送草稿或全部对话；草稿里的价值期待和决定理由不作上下文发送。已发出的请求无法靠取消或清空撤回。</p>
+      <p className="assist-disclosure">
+        你主动发送时，当前回答、当前问题和理解所需的少量相关字段或原文片段会经本机服务交给
+        TypeSafe/Jev。不会整体发送草稿或全部对话；草稿里的价值期待和决定理由不作上下文发送。已发出的请求无法靠取消或清空撤回。
+      </p>
       {pendingMoneyTargetFields.length > 1 ? (
         <div className="assist-question" aria-live="polite">
           <span>先确认修改目标</span>
@@ -536,58 +570,102 @@ export function AssistInput({
       ) : null}
       {lastTurn ? <p className="assist-last-turn">刚刚补充：{lastTurn}</p> : null}
 
-      {pendingMoneyTargetFields.length === 0 ? <>
-        <label className="field field-wide" htmlFor="assist-text">
-          <span>{currentQuestion ? "补充这一项，也可以顺便改口其他内容" : "说说这次购买"}</span>
-          <Textarea
-            id="assist-text"
-            ref={textRef}
-            rows={3}
-            maxLength={2000}
-            value={text}
-            aria-describedby="assist-text-hint"
-            onChange={(event) => updateTurnText(event.currentTarget.value)}
-            placeholder={currentQuestion ? "写下你的回答，例如：税后到手，或每周上五天、每天九小时。" : currentInput.income ? "例如：想买一台三千元的相机。" : "例如：每月到手八千，想买三千元的相机，平时每周上五天、每天八小时。"}
-          />
-        </label>
-        <p className="field-hint" id="assist-text-hint">只会在点击发送后整理这段内容。最多 2000 字。</p>
-        <div className="assist-actions">
-          <Button type="button" disabled={!text.trim() || status === "loading"} onClick={send}>
-            {status === "loading" ? "整理中…" : currentQuestion ? "发送回答" : "发送并整理"}
-          </Button>
-          {status === "loading" ? <Button variant="ghost" type="button" onClick={() => { stopPendingRequest(); setStatus("idle"); setError(null); }}>取消</Button> : null}
-          <span className="assist-count" aria-live="polite">{text.length}/2000</span>
-        </div>
-      </> : null}
+      {pendingMoneyTargetFields.length === 0 ? (
+        <>
+          <label className="field field-wide" htmlFor="assist-text">
+            <span>{currentQuestion ? "补充这一项，也可以顺便改口其他内容" : "说说这次购买"}</span>
+            <Textarea
+              id="assist-text"
+              ref={textRef}
+              rows={3}
+              maxLength={2000}
+              value={text}
+              aria-describedby="assist-text-hint"
+              onChange={(event) => updateTurnText(event.currentTarget.value)}
+              placeholder={
+                currentQuestion
+                  ? "写下你的回答，例如：税后到手，或每周上五天、每天九小时。"
+                  : currentInput.income
+                    ? "例如：想买一台三千元的相机。"
+                    : "例如：每月到手八千，想买三千元的相机，平时每周上五天、每天八小时。"
+              }
+            />
+          </label>
+          <p className="field-hint" id="assist-text-hint">
+            只会在点击发送后整理这段内容。最多 2000 字。
+          </p>
+          <div className="assist-actions">
+            <Button type="button" disabled={!text.trim() || status === "loading"} onClick={send}>
+              {status === "loading" ? "整理中…" : currentQuestion ? "发送回答" : "发送并整理"}
+            </Button>
+            {status === "loading" ? (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => {
+                  stopPendingRequest();
+                  setStatus("idle");
+                  setError(null);
+                }}
+              >
+                取消
+              </Button>
+            ) : null}
+            <span className="assist-count" aria-live="polite">
+              {text.length}/2000
+            </span>
+          </div>
+        </>
+      ) : null}
       {status === "error" ? (
         <div className="assist-error" role="alert">
           <p>{error}</p>
           <div className="assist-actions">
-            <Button variant="outline" type="button" disabled={!text.trim()} onClick={send}>重试这一句</Button>
-            <Button variant="ghost" type="button" onClick={switchToManual}>改用手动填写</Button>
+            <Button variant="outline" type="button" disabled={!text.trim()} onClick={send}>
+              重试这一句
+            </Button>
+            <Button variant="ghost" type="button" onClick={switchToManual}>
+              改用手动填写
+            </Button>
           </div>
         </div>
       ) : null}
       {pendingMoneyTargetFields.length > 1 ? (
         <div className="assist-answer-options" aria-label="金额修改目标">
           {pendingMoneyTargetFields.map((field) => (
-            <Button key={field} variant="outline" type="button" onClick={() => chooseMoneyTarget(field)}>{MONEY_FIELD_LABELS[field]}</Button>
+            <Button key={field} variant="outline" type="button" onClick={() => chooseMoneyTarget(field)}>
+              {MONEY_FIELD_LABELS[field]}
+            </Button>
           ))}
-          <Button variant="ghost" type="button" onClick={skipMoneyTarget}>放弃这次修改</Button>
+          <Button variant="ghost" type="button" onClick={skipMoneyTarget}>
+            放弃这次修改
+          </Button>
         </div>
       ) : status !== "loading" && currentQuestion ? (
         <div className="assist-answer-options" aria-label="快捷回答">
           {currentOptions.map((option) => (
-            <Button key={option.value} variant="outline" type="button" onClick={() => answerQuickly(currentQuestion, option.value)}>{option.label}</Button>
+            <Button key={option.value} variant="outline" type="button" onClick={() => answerQuickly(currentQuestion, option.value)}>
+              {option.label}
+            </Button>
           ))}
-          <Button variant="ghost" type="button" onClick={() => skipQuestion(false)}>先跳过</Button>
-          <Button variant="ghost" type="button" onClick={() => skipQuestion(true)}>我不确定</Button>
+          <Button variant="ghost" type="button" onClick={() => skipQuestion(false)}>
+            先跳过
+          </Button>
+          <Button variant="ghost" type="button" onClick={() => skipQuestion(true)}>
+            我不确定
+          </Button>
         </div>
       ) : null}
       {lastChangedFields.length > 0 && status !== "loading" ? (
-        <p className="assist-changed-fields" role="status">本轮更新：{lastChangedFields.map((field) => FIELD_LABELS[field]).join("、")}</p>
+        <p className="assist-changed-fields" role="status">
+          本轮更新：{lastChangedFields.map((field) => FIELD_LABELS[field]).join("、")}
+        </p>
       ) : null}
-      {notice ? <p className="assist-notice" role="status">{notice}</p> : null}
+      {notice ? (
+        <p className="assist-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
 
       {!marginRequested && showSummary && pendingMoneyTargetFields.length === 0 ? (
         <div className="assist-margin-invite">
@@ -595,7 +673,9 @@ export function AssistInput({
             <h3>还想看买完后本月剩多少吗？</h3>
             <p>这部分是可选的。只有你主动开启后，才会追问固定支出和付款月份。</p>
           </div>
-          <Button variant="outline" type="button" onClick={requestMargin}>开启余量计算</Button>
+          <Button variant="outline" type="button" onClick={requestMargin}>
+            开启余量计算
+          </Button>
         </div>
       ) : null}
 
@@ -606,7 +686,9 @@ export function AssistInput({
               <p className="eyebrow">一份草稿，一次确认</p>
               <h3 id="assist-review-title">我整理的信息</h3>
             </div>
-            <Button variant="ghost" type="button" onClick={switchToManual}>更多手动选项</Button>
+            <Button variant="ghost" type="button" onClick={switchToManual}>
+              更多手动选项
+            </Button>
           </div>
           <p className="assist-review-copy">识别结果还不是已确认事实。缺少的信息可以留空，之后仍能看已有结果。</p>
           <div className="assist-summary-grid">
@@ -618,10 +700,12 @@ export function AssistInput({
               const options = SUMMARY_OPTIONS[field];
               const scheduleMode = assistValue(currentInput, "workTimeMode");
               const isCalendarWorkTime = currentMode(currentInput) === "calendar";
-              const calendarDetail = field === "workTimeMode" || field === "workDaysPerWeek" || field === "workHoursPerDay" || field === "workHours";
-              const showField = !(isCalendarWorkTime && calendarDetail)
-                && (field !== "workDaysPerWeek" && field !== "workHoursPerDay" || scheduleMode === "custom")
-                && (field !== "workHours" || scheduleMode === "monthly");
+              const calendarDetail =
+                field === "workTimeMode" || field === "workDaysPerWeek" || field === "workHoursPerDay" || field === "workHours";
+              const showField =
+                !(isCalendarWorkTime && calendarDetail) &&
+                ((field !== "workDaysPerWeek" && field !== "workHoursPerDay") || scheduleMode === "custom") &&
+                (field !== "workHours" || scheduleMode === "monthly");
               if (!showField) return null;
               return (
                 <Field className="assist-field-row" key={field}>
@@ -631,10 +715,16 @@ export function AssistInput({
                   </div>
                   {options ? (
                     <Select value={currentValue} onValueChange={(value) => updateDraftField(field, value === "unset" ? "" : value)}>
-                      <SelectTrigger id={id} className="w-full"><SelectValue placeholder="尚未提供" /></SelectTrigger>
+                      <SelectTrigger id={id} className="w-full">
+                        <SelectValue placeholder="尚未提供" />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="unset">尚未提供</SelectItem>
-                        {options.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                        {options.map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   ) : (
@@ -652,15 +742,28 @@ export function AssistInput({
             })}
           </div>
           {assistValue(currentInput, "workTimeMode") === "custom" ? (
-            <p className="assist-hint">每周 {scheduleValues(currentInput).daysPerWeek || "—"} 天 × 每天 {scheduleValues(currentInput).hoursPerDay || "—"} 小时；完整后按平时作息估算月工时。</p>
+            <p className="assist-hint">
+              每周 {scheduleValues(currentInput).daysPerWeek || "—"} 天 × 每天 {scheduleValues(currentInput).hoursPerDay || "—"}{" "}
+              小时；完整后按平时作息估算月工时。
+            </p>
           ) : null}
           <div className="check-row assist-estimate-toggle">
-            <Checkbox id="assist-approximate" checked={approximateInput} onCheckedChange={(checked) => toggleApproximate(checked === true)} />
+            <Checkbox
+              id="assist-approximate"
+              checked={approximateInput}
+              onCheckedChange={(checked) => toggleApproximate(checked === true)}
+            />
             <label htmlFor="assist-approximate">我填的数字里有大概数</label>
           </div>
           <p className="field-hint">逐项识别为大概数的字段会一直保留估算标记，不会因取消这个统一选项变成精确数字。</p>
-          {marginRequested ? <p className="assist-hint">余量计算已开启；固定支出不完整、未知或本月不付款时，会显示对应的不足说明。</p> : null}
-          <Button type="button" disabled={status !== "idle"} onClick={() => onConfirm(finalizeAssistInput(currentInput, estimatedValues, approximateInput), estimatedValues)}>
+          {marginRequested ? (
+            <p className="assist-hint">余量计算已开启；固定支出不完整、未知或本月不付款时，会显示对应的不足说明。</p>
+          ) : null}
+          <Button
+            type="button"
+            disabled={status !== "idle"}
+            onClick={() => onConfirm(finalizeAssistInput(currentInput, estimatedValues, approximateInput), estimatedValues)}
+          >
             确认并查看结果
           </Button>
         </section>
@@ -669,12 +772,17 @@ export function AssistInput({
       {showSummary && (currentQuestion !== null || pendingMoneyTargetFields.length > 1) ? (
         <section className="assist-progress" aria-label="当前草稿进度">
           <p>已整理的内容会保留在草稿里；每次只追问一个必要信息。你也可以跳过、手动补充或随时核对摘要。</p>
-          <Button variant="ghost" type="button" onClick={switchToManual}>现在手动填写</Button>
+          <Button variant="ghost" type="button" onClick={switchToManual}>
+            现在手动填写
+          </Button>
         </section>
       ) : null}
       <AlertDialog open={firstSendOpen} onOpenChange={setFirstSendOpen}>
         <AlertDialogContent
-          onOpenAutoFocus={(event) => { event.preventDefault(); cancelSendRef.current?.focus(); }}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            cancelSendRef.current?.focus();
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const origin = sendOriginRef.current;
@@ -686,7 +794,8 @@ export function AssistInput({
           <AlertDialogHeader>
             <AlertDialogTitle>发送前确认</AlertDialogTitle>
             <AlertDialogDescription>
-              当前回答、当前问题和理解所需的少量相关字段或原文片段会先发送到本机服务，再由 TypeSafe/Jev 处理。不会整体发送草稿、全部对话或收入资料；日历排班和日期例外不会作为上下文发送，草稿里的价值期待和决定理由也不会。发送后，即使取消整理或清空，也无法从本地撤回已发出的请求。
+              当前回答、当前问题和理解所需的少量相关字段或原文片段会先发送到本机服务，再由 TypeSafe/Jev
+              处理。不会整体发送草稿、全部对话或收入资料；日历排班和日期例外不会作为上下文发送，草稿里的价值期待和决定理由也不会。发送后，即使取消整理或清空，也无法从本地撤回已发出的请求。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

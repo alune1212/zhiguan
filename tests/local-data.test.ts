@@ -29,13 +29,19 @@ class MemoryStorage implements Storage {
   failSet = false;
   failRemove = false;
 
-  get length(): number { return this.values.size; }
-  clear(): void { this.values.clear(); }
+  get length(): number {
+    return this.values.size;
+  }
+  clear(): void {
+    this.values.clear();
+  }
   getItem(key: string): string | null {
     if (this.failGet) throw new Error("storage-blocked");
     return this.values.get(key) ?? null;
   }
-  key(index: number): string | null { return [...this.values.keys()][index] ?? null; }
+  key(index: number): string | null {
+    return [...this.values.keys()][index] ?? null;
+  }
   removeItem(key: string): void {
     if (this.failRemove) throw new Error("storage-blocked");
     this.values.delete(key);
@@ -71,10 +77,16 @@ const input: DecisionInput = {
   evidence: { income: "estimated", workHours: "user-confirmed", fixedExpenses: "user-confirmed", purchaseAmount: "user-confirmed" },
 };
 
-const snapshot = createPurchaseSnapshot(input, calculateDecision(input), { code: "", rationale: "", reviewCondition: "" }, {
-  comparisonMonth: "2026-09",
-  timeZone: "Asia/Shanghai",
-}, new Date("2026-09-22T10:00:00.000Z"));
+const snapshot = createPurchaseSnapshot(
+  input,
+  calculateDecision(input),
+  { code: "", rationale: "", reviewCondition: "" },
+  {
+    comparisonMonth: "2026-09",
+    timeZone: "Asia/Shanghai",
+  },
+  new Date("2026-09-22T10:00:00.000Z"),
+);
 
 let storage: MemoryStorage;
 let revision = 0;
@@ -194,22 +206,34 @@ describe("local data and backups", () => {
     backup.favorites[0].snapshot.results[0].display = "0.00";
 
     expect(parseLocalBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
-    expect(await restoreLocalData({ profile: backup.profile, favorites: backup.favorites }, saved.document.revision)).toEqual({ status: "invalid", reason: "invalid-document" });
+    expect(await restoreLocalData({ profile: backup.profile, favorites: backup.favorites }, saved.document.revision)).toEqual({
+      status: "invalid",
+      reason: "invalid-document",
+    });
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(saved.raw);
   });
 
   it("rejects excessive aggregate calendar work before recomputing any favorite", async () => {
     const now = new Date("2026-09-15T12:00:00.000Z");
     const timeAt = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-    const calculation = calculateIncome({
-      ...defaultProfile(now, "UTC"),
-      income: "8000",
-      workDays: [1, 2, 3, 4, 5, 6, 7],
-      periods: Array.from({ length: 48 }, (_, index) => ({ start: timeAt(index * 2), end: timeAt(index * 2 + 1), endDayOffset: 0 })),
-    }, now);
+    const calculation = calculateIncome(
+      {
+        ...defaultProfile(now, "UTC"),
+        income: "8000",
+        workDays: [1, 2, 3, 4, 5, 6, 7],
+        periods: Array.from({ length: 48 }, (_, index) => ({ start: timeAt(index * 2), end: timeAt(index * 2 + 1), endDayOffset: 0 })),
+      },
+      now,
+    );
     if (!calculation.workTimeInput) throw new Error("invalid-calendar-fixture");
     const calendarInput = { ...input, workHours: "", workTime: calculation.workTimeInput };
-    const calendarSnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), { code: "", rationale: "", reviewCondition: "" }, { comparisonMonth: "2026-09", timeZone: "UTC" }, now);
+    const calendarSnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      { code: "", rationale: "", reviewCondition: "" },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+      now,
+    );
     const favorites = Array.from({ length: 20 }, (_, index) => ({
       id: `calendar-${index}`,
       savedAt: now.toISOString(),
@@ -240,16 +264,37 @@ describe("local data and backups", () => {
       ...input,
       workHours: "",
       workTime: {
-        mode: "calendar", comparisonMonth: "2026-09", timeZone: "UTC", totalWorkSeconds: "0",
-        workDays: [], periods: [], exceptions: {}, scheduleSource: "user-confirmed",
+        mode: "calendar",
+        comparisonMonth: "2026-09",
+        timeZone: "UTC",
+        totalWorkSeconds: "0",
+        workDays: [],
+        periods: [],
+        exceptions: {},
+        scheduleSource: "user-confirmed",
       },
     };
-    const emptySnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), { code: "", rationale: "", reviewCondition: "" }, { comparisonMonth: "2026-09", timeZone: "UTC" });
-    const favorites = Array.from({ length: 513 }, (_, index) => ({ id: `empty-${index}`, savedAt: emptySnapshot.exported_at, snapshot: emptySnapshot }));
-    expect(parseLocalBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) })).status).toBe("valid");
+    const emptySnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      { code: "", rationale: "", reviewCondition: "" },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+    );
+    const favorites = Array.from({ length: 513 }, (_, index) => ({
+      id: `empty-${index}`,
+      savedAt: emptySnapshot.exported_at,
+      snapshot: emptySnapshot,
+    }));
+    expect(
+      parseLocalBackup(
+        JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) }),
+      ).status,
+    ).toBe("valid");
     const validate = vi.spyOn(snapshotValidation, "isPurchaseSnapshotV2");
     try {
-      expect(parseLocalBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites }))).toEqual({ status: "invalid", reason: "malformed" });
+      expect(
+        parseLocalBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites })),
+      ).toEqual({ status: "invalid", reason: "malformed" });
       expect(validate).not.toHaveBeenCalled();
     } finally {
       validate.mockRestore();
@@ -261,9 +306,17 @@ describe("local data and backups", () => {
     const calculation = calculateIncome({ ...defaultProfile(now, "UTC"), income: "8000" }, now);
     if (!calculation.workTimeInput) throw new Error("invalid-calendar-fixture");
     const calendarInput = { ...input, workHours: "", workTime: calculation.workTimeInput };
-    const calendarSnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), {
-      code: "", rationale: "", reviewCondition: "",
-    }, { comparisonMonth: "2026-09", timeZone: "UTC" }, now);
+    const calendarSnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      {
+        code: "",
+        rationale: "",
+        reviewCondition: "",
+      },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+      now,
+    );
     expect(calendarSnapshot.inputs.work_time_basis.mode).toBe("calendar");
     if (calendarSnapshot.inputs.work_time_basis.mode !== "calendar") return;
     expect(calendarSnapshot.inputs.work_time_basis.periods).toHaveLength(2);
@@ -362,7 +415,10 @@ describe("local data and backups", () => {
     expect(added.status).toBe("saved");
     if (added.status !== "saved") return;
 
-    const update = await commitLocalData({ profile: { ...profile, income: "9000" }, favorites: added.document.favorites }, added.document.revision);
+    const update = await commitLocalData(
+      { profile: { ...profile, income: "9000" }, favorites: added.document.favorites },
+      added.document.revision,
+    );
     expect(update.status).toBe("saved");
     if (update.status !== "saved") return;
     expect(update.document.profile?.income).toBe("9000");
@@ -384,10 +440,15 @@ describe("local data and backups", () => {
       purchaseAmount: "",
       evidence: { ...input.evidence, income: "", purchaseAmount: "" },
     };
-    const insufficient = createPurchaseSnapshot(incomplete, calculateDecision(incomplete), { code: "", rationale: "", reviewCondition: "" }, {
-      comparisonMonth: "2026-09",
-      timeZone: "Asia/Shanghai",
-    });
+    const insufficient = createPurchaseSnapshot(
+      incomplete,
+      calculateDecision(incomplete),
+      { code: "", rationale: "", reviewCondition: "" },
+      {
+        comparisonMonth: "2026-09",
+        timeZone: "Asia/Shanghai",
+      },
+    );
     expect(insufficient.results[0]?.availability).toBe("insufficient-data");
     const result = await addFavorite(insufficient, null);
     expect(result.status).toBe("saved");
@@ -423,8 +484,14 @@ describe("local data and backups", () => {
       expect(parsed.document.profile).toEqual(profile);
       expect(parsed.document.favorites).toEqual(added.document.favorites);
     }
-    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
-    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-local-backup@2" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
+    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({
+      status: "invalid",
+      reason: "unsupported-version",
+    });
+    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-local-backup@2" }))).toEqual({
+      status: "invalid",
+      reason: "unsupported-version",
+    });
     expect(parseLocalBackup("{")).toEqual({ status: "invalid", reason: "malformed" });
 
     const withUnknownField = JSON.parse(backup) as Record<string, unknown>;
