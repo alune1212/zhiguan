@@ -46,14 +46,26 @@ export function completedRound(view: RoundView | null): DiscussionRound {
 export function useDiscussionRounds(fingerprint: string) {
   const [rounds, setRounds] = useState<Partial<Record<RoundNumber, ConfirmedRound>>>({});
   const [preview, setPreview] = useState<{ readonly fingerprint: string; readonly input: DiscussionRoundInput; readonly text: string } | null>(null);
-  const active = useRef<AbortController | null>(null);
+  const active = useRef<{ controller: AbortController; restore: () => void } | null>(null);
   const first = rounds[1]?.fingerprint === fingerprint ? rounds[1] : null;
   const second = rounds[2]?.fingerprint === fingerprint ? rounds[2] : null;
 
   useEffect(() => {
     setRounds({});
     setPreview(null);
-    return () => active.current?.abort();
+    // 浏览器可缓存整页；离开时取消后续外发，后退时恢复到上一份已完成的轮次。
+    const onPageHide = () => {
+      setPreview(null);
+      active.current?.controller.abort();
+      active.current?.restore();
+      active.current = null;
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      active.current?.controller.abort();
+      active.current = null;
+    };
   }, [fingerprint]);
 
   function openPreview(input: Omit<DiscussionRoundInput, "validatedSpeeches">, providerHost: string) {
@@ -63,14 +75,23 @@ export function useDiscussionRounds(fingerprint: string) {
   }
 
   async function send(input: DiscussionRoundInput, retry?: { readonly id: string; readonly view: RoundView }): Promise<boolean> {
-    active.current?.abort();
+    active.current?.controller.abort();
     const controller = new AbortController();
-    active.current = controller;
+    const previous = rounds[input.round];
+    active.current = {
+      controller,
+      restore: () => setRounds((current) => ({ ...current, [input.round]: previous })),
+    };
     const { signal } = controller;
     const enabled = input.personas.filter((persona) => persona.enabled);
-    const show = (view: RoundView) => setRounds((current) => ({
-      ...current, [input.round]: { fingerprint, input, view },
-    }));
+    const show = (view: RoundView, settled = false) => setRounds((current) => {
+      const next = { ...current, [input.round]: { fingerprint, input, view } };
+      const prior = current[2]?.input.validatedSpeeches;
+      if (input.round === 1 && settled && prior && JSON.stringify(prior) !== JSON.stringify(citedSpeeches(view.speeches))) {
+        delete next[2];
+      }
+      return next;
+    });
     const waiting: readonly RoundSpeech[] = retry
       ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? { ...speech, status: "waiting" } : speech)
       : enabled.map((persona) => ({ personaId: persona.id, name: persona.name, status: "waiting", usableText: "", sentences: [] }));
@@ -82,7 +103,8 @@ export function useDiscussionRounds(fingerprint: string) {
       ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? replies[0] : speech)
       : replies;
     if (retry && replies[0].status === "failed") {
-      show({ speeches, synthesis: retry.view.synthesis });
+      active.current = null;
+      show({ speeches, synthesis: retry.view.synthesis }, true);
       return true;
     }
 
@@ -106,7 +128,8 @@ export function useDiscussionRounds(fingerprint: string) {
         };
       }
     }
-    show({ speeches, synthesis });
+    active.current = null;
+    show({ speeches, synthesis }, true);
     return true;
   }
 

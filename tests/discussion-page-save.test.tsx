@@ -115,7 +115,7 @@ describe("discussion page save", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it("第一轮重新发言后，第二轮人物重试仍使用当时预览并确认的载荷", async () => {
+  it("第二轮重试使用原始载荷；第一轮可引用发言改变后需重新预览第二轮", async () => {
     const secondRoundAttempts: string[] = [];
     let firstSpeech = "先看用途";
     const request = vi.fn(async (path: string, init?: RequestInit) => {
@@ -140,15 +140,21 @@ describe("discussion page save", () => {
     await act(async () => press("让他们回应彼此"));
     expect(document.querySelector(".discussion-preview")?.textContent).toContain('"ownSpeech": "先看用途"');
     await act(async () => press("确认发送"));
-    firstSpeech = "重新看用途";
     await act(async () => press("预览第一轮全文"));
     await act(async () => press("确认发送"));
     await act(async () => press("重试这一位"));
     expect(secondRoundAttempts).toHaveLength(2);
     expect(secondRoundAttempts[1]).toBe(secondRoundAttempts[0]);
+    firstSpeech = "重新看用途";
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    expect(document.getElementById("第二轮-heading")).toBeNull();
+    await act(async () => press("让他们回应彼此"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain('"ownSpeech": "重新看用途"');
+    expect(secondRoundAttempts).toHaveLength(2);
   });
 
-  it("人物发言返回前离开页面，停止后续综合和保存", async () => {
+  it.each(["卸载", "pagehide"])("人物发言返回前%s，停止后续综合和保存", async (event) => {
     let finish: () => void = () => {};
     const pending = new Promise<void>((resolve) => { finish = resolve; });
     const request = vi.fn(async (path: string, init?: RequestInit) => {
@@ -167,12 +173,21 @@ describe("discussion page save", () => {
     await act(async () => press("预览第一轮全文"));
     await act(async () => press("确认发送"));
     expect(request.mock.calls.some(([path]) => path === "/api/discussion/persona")).toBe(true);
-    view.unmount();
-    roots.pop();
+    if (event === "卸载") {
+      view.unmount();
+      roots.pop();
+    } else {
+      await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    }
     finish();
     await settle();
     expect(request.mock.calls.some(([path]) => path === "/api/discussion/synthesis")).toBe(false);
     expect(storedRecords()).toEqual([]);
+    if (event === "pagehide") {
+      window.dispatchEvent(new Event("pageshow"));
+      await act(async () => press("预览第一轮全文"));
+      expect(document.querySelector(".discussion-preview")).not.toBeNull();
+    }
   });
 
   it("正在查询服务时选择决定并离开，未完成的讨论不会写入", async () => {
