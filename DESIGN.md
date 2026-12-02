@@ -1,17 +1,17 @@
 # 值观设计规范
 
-**版本：** 0.1.0 · **日期：** 2026-09-23
+**版本：** 0.1.1 · **日期：** 2026-12-02
 
-**状态：** Apple-inspired 视觉方案、[概念稿](docs/design/frontend-concepts.html)和现有 React/Vite 应用中的 shadcn/ui + Tailwind CSS v4 界面均已交付。preview 与临时 Docker 容器的验收记录及边界见[前端验收记录](docs/design/frontend-acceptance.md)；真实用户验证与正式发布尚未完成。本文件描述已实现界面。产品任务以 [PRODUCT.md](PRODUCT.md) 1.0.0 为准；购买讨论的界面还没有设计，不在本规范里。
+**状态：** Apple-inspired 视觉方案、[概念稿](docs/design/frontend-concepts.html)和现有 React/Vite 应用中的 shadcn/ui + Tailwind CSS v4 界面均已交付。preview 与临时 Docker 容器的验收记录及边界见[前端验收记录](docs/design/frontend-acceptance.md)；真实用户验证与正式发布尚未完成。本文件描述已实现界面。现行首页与讨论范围见[产品宪法](PRODUCT.md)和[购买讨论 PRD](docs/product/prd/PRD-0004-purchase-council.md)。
 
 本规范服从 [PRODUCT.md](PRODUCT.md)、[产品策略](PRODUCT_STRATEGY.md)、[路线图](ROADMAP.md)、[架构约束](ARCHITECTURE.md) 与 [品牌指南](docs/design/brand.md)。页面视觉统一遵循本文件；后续调整集中更新规范，不逐页更换主题。设计调整不改变计算、证据状态、存储或外部服务边界。
 
 ## System · 设计方向
 
-- **定位：** Apple 风格的轻量个人收入工具。安静、清晰、数字优先，帮助用户理解时间与收入。
-- **受众与主任务：** 有相对稳定收入的个人；少量输入后看懂今日收入估算，需要时再分析购买。
+- **定位：** 让用户读懂事实卡、听取不同意见，并自己决定一笔购买。
+- **受众与主任务：** 有相对稳定收入、在一笔购买前犹豫的个人。收入看板可从资料页单独使用。
 - **Genre / Theme：** modern-minimal / Apple-inspired for Zhiguan。浅色底、系统无衬线字体、单一蓝色操作强调；各页面共享同一系统。
-- **Macrostructure：** 收入首页采用 Stat-Led 的应用布局：主数字与含义 → 辅助信息 → 依据与操作。取消营销式整屏占位、入场计数和宣传模块。
+- **Macrostructure：** 收入资料页采用 Stat-Led 的应用布局：主数字与含义 → 辅助信息 → 依据与操作。取消营销式整屏占位、入场计数和宣传模块。
 - **导航与收尾：** 边缘对齐的轻量顶栏，只承载当前页面所需的返回、收藏和设置操作；页面末尾按需显示本地保存说明，不增加营销页脚。
 - **视觉重点：** 留白、稳定的数字排版、分组列表和轻量表单；无需装饰性图片、设备外框、玻璃面板或渐变背景。
 - **组件体系：** 官方 shadcn/ui React 组件，统一使用 Radix primitives、Tailwind CSS v4 与语义 CSS 变量；图标采用 Lucide。按页面实际需要引入组件。
@@ -24,111 +24,24 @@
 
 ## 页面与信息层级
 
-保留现有 `setup / dashboard / purchase / favorites` 页面状态与功能边界，遵循 [PRD-0003](docs/product/prd/PRD-0003-income-dashboard.md) 和现有购买流程。
+已保存资料的用户先进入讨论；首次使用先填写收入。
 
 | 页面 | 首屏重点 | 后续内容与操作 |
 | --- | --- | --- |
 | 首次设置 | 一个必填项“每月到手收入（元）”；默认作息可见；“保存并开始” | 显示“按双休、每天 8 小时估算 · 可修改”和此浏览器保存范围；详细设置折叠，备份恢复可达 |
-| 收入首页 | “今日收入估算”与一个主金额；当前工作或休息状态 | 本月收入估算和每秒速率排为辅助信息；一句口径说明与可展开依据；“算一笔购买”、收藏与设置为次级操作 |
+| 讨论这笔购买 | 价格、类别、理由与本地事实卡 | 用户预览并确认本轮内容后发起人物讨论，可回应、留下自己的决定和查看已保存的讨论 |
+| 收入资料 | “今日收入估算”与一个主金额；当前工作或休息状态 | 本月收入估算和每秒速率排为辅助信息；一句口径说明与可展开依据；“算一笔购买”、收藏与设置为次级操作 |
 | 收入与作息设置 | 当前值和分组字段，保留草稿与校验反馈 | 工作日、时段、特殊日期和时区按需展开；保存前说明重算影响；备份与清空单独分组 |
-| 购买分析 | 一句话输入与手动切换；复用已有基础资料 | 按需追问、摘要确认、工作时间等价结果、可选决定、收藏与下载；显示本次比较口径及临时覆盖 |
+| 购买分析 | 手动输入购买金额，复用已保存的收入资料 | 确认输入、查看工作时间等价、选择决定、收藏与下载；显示本次比较口径及临时覆盖 |
 | 收藏 | 可扫描的纵向列表；购买对象、当时结果、收藏时间与证据状态 | 详情展开当时的输入和依据；保留重新试算与删除；空列表说明如何主动收藏 |
 
-主金额附近始终保留“估算”与简短依据；详细公式可以折叠。这里描述的是已实现的看板：看懂收入估算可以单独用完这一页，不把购买、收藏或决定包装成看板的必做步骤。产品任务以 PRODUCT.md 1.0.0 为准，收入理解不再是现行北极星。不为凑齐看板添加账户、资产余额、排行榜、目标、订阅、趋势图或虚构历史。
+主金额附近始终保留“估算”与简短依据；详细公式可以折叠。这里描述的是已实现的看板：看懂收入估算可以单独用完这一页，不把购买、收藏或决定包装成看板的必做步骤。产品任务以 PRODUCT.md 为准，收入理解不再是现行北极星。不为凑齐看板添加账户、资产余额、排行榜、目标、订阅、趋势图或虚构历史。
 
 ## Tokens · 语义变量
 
-当前以本文为规范来源。下列变量已接入 `src/styles/app.css`，由 shadcn/ui 与页面共用；不并存一套 Hallmark 配色和一套 shadcn 配色。本文不创建未接入页面的 `tokens.css` 或 token 导出流水线。
+颜色、字号、间距、圆角、动效时长及 Tailwind 映射以生产样式的 `:root` 和 `@theme inline` 为准。共享组件直接使用语义变量或对应的 Tailwind 类。[主题实现](src/styles/app.css)
 
-以下是完整 CSS 颜色值，直接用 `var(--primary)` 消费，不再包裹 `hsl()` 或 `oklch()`。`primary` 表示主操作，`accent` 表示列表、菜单等轻量交互表面。主题映射参照 [shadcn/ui Theming](https://ui.shadcn.com/docs/theming)。
-
-```css
-:root {
-  --background: oklch(0.97071 0.00265 286.35); /* #f5f5f7 */
-  --foreground: oklch(0.23158 0.00381 286.10); /* #1d1d1f */
-  --card: oklch(1 0 0);
-  --card-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--foreground);
-  --primary: oklch(0.52197 0.17709 255.83); /* #0066cc */
-  --primary-foreground: var(--card);
-  --primary-hover: oklch(0.48021 0.16048 255.42);
-  --primary-pressed: oklch(0.43523 0.14467 255.27);
-  --secondary: oklch(0.93243 0.00670 286.27);
-  --secondary-foreground: var(--foreground);
-  --muted: var(--secondary);
-  --muted-foreground: oklch(0.48792 0.01107 285.98);
-  --accent: oklch(0.96091 0.01878 255.53);
-  --accent-foreground: var(--foreground);
-  --destructive: oklch(0.50034 0.18205 29.51);
-  --destructive-foreground: var(--card);
-  --border: oklch(0.86524 0.00683 286.26);
-  --input: oklch(0.62166 0.00742 286.18);
-  --ring: var(--primary);
-  --font-ui: system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --radius: 0.75rem;
-  --radius-card: 1.125rem;
-  --radius-pill: 9999px;
-  --space-xs: 0.25rem;
-  --space-sm: 0.5rem;
-  --space-md: 0.75rem;
-  --space-lg: 1rem;
-  --space-xl: 1.5rem;
-  --space-2xl: 2rem;
-  --space-3xl: 3rem;
-  --space-4xl: 4rem;
-  --text-caption: 0.875rem;
-  --text-body: 1rem;
-  --text-section: 1.25rem;
-  --text-title: clamp(1.5rem, 3vw, 2rem);
-  --text-income: clamp(2.5rem, 6vw, 5rem);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast: 120ms;
-  --dur-base: 180ms;
-}
-```
-
-`--border` 只做装饰性分隔；需要可辨识边界的输入框使用 `--input`，焦点使用 `--ring`。说明、占位文字使用 `--muted-foreground`，不可再通过降低透明度削弱关键说明。蓝色保留给可操作元素和焦点，不把收入数值染成“增长成功”的颜色。红色只用于错误或破坏性操作，不评价购买与收入。
-
-### Exports · Tailwind v4 / shadcn/ui 映射
-
-以下映射已接入 `src/styles/app.css` 的 Tailwind v4 主题块，并保留实际需要的导入和变量；不另建重复主题。官方接入方式见 [Vite 安装说明](https://ui.shadcn.com/docs/installation/vite)。
-
-```css
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary-hover: var(--primary-hover);
-  --color-primary-pressed: var(--primary-pressed);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius-card);
-  --font-sans: var(--font-ui);
-}
-```
-
-字号、间距、动效和胶囊圆角复用上面的命名变量；页面不得重复写裸颜色或另选字体。首轮设计基线为浅色，不自动套用组件默认深色配色；后续若增加深色模式，在本规范中统一定义并验证。
+主操作使用 `primary`，轻量交互表面使用 `accent`，焦点使用 `ring`。装饰性分隔使用 `border`，可辨识的输入边界使用 `input`。说明文字使用 `muted-foreground`。错误与破坏性操作使用 `destructive`。
 
 ## 排版、空间与形状
 

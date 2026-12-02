@@ -41,7 +41,7 @@ bun run dev --strictPort
 
 ```sh
 bun run check
-# check 包含依赖校验、类型检查、Vitest 测试和构建
+# check 包含依赖、架构和类型检查、Vitest 测试及构建
 bun run preview --strictPort
 ```
 
@@ -64,7 +64,7 @@ docker compose up -d --build --wait
 
 ### 可选：本机讨论服务
 
-讨论和一句话解析由小型 Hono 服务转发到 DeepSeek。密钥只放在服务端环境变量 `DEEPSEEK_API_KEY`，不要加 `VITE_` 前缀，不要提交，也不要放进截图。可选的 `DEEPSEEK_API_BASE` 默认是 `https://api.deepseek.com`。项目根目录的 `.env` 已被 Git 忽略；服务启动时如果文件存在，会读取其中尚未设置的变量。
+讨论和一句话解析由小型 Hono 服务转发到 DeepSeek。密钥只放在服务端环境变量 `DEEPSEEK_API_KEY`，不要加 `VITE_` 前缀，不要提交，也不要放进截图。可选的 `DEEPSEEK_API_BASE` 默认是 `https://api.deepseek.com`。自定义时使用最终 HTTPS 服务地址；带主机确认的讨论请求会拒绝重定向。更新此功能时一起更新网页构建与本机服务。项目根目录的 `.env` 已被 Git 忽略；服务启动时如果文件存在，会读取其中尚未设置的变量。
 
 ```sh
 # .env 示例（不要提交真实密钥）
@@ -92,7 +92,7 @@ bun run server
 
 - 产品宪法见 [PRODUCT.md](PRODUCT.md)。购买讨论的提案是 [RFC-0002](docs/product/rfc/RFC-0002-purchase-council.md)、[PRD-0004](docs/product/prd/PRD-0004-purchase-council.md) 和 [ADR-0009](docs/adr/ADR-0009-llm-purchase-discussion.md)。当前优先级见 [产品策略](PRODUCT_STRATEGY.md) 和 [路线图](ROADMAP.md)，已实现代码的边界见 [架构](ARCHITECTURE.md)。
 - 已实现的购买计算见 [PRD-0001](docs/product/prd/PRD-0001-single-purchase-decision-workbench.md)，收入看板见 [PRD-0003](docs/product/prd/PRD-0003-income-dashboard.md)。[PRD-0002](docs/product/prd/PRD-0002-goal-progress.md) 已于 2026-09-01 按回滚条件退役，仅保留历史记录。
-- 技术决定见 [ADR 索引](docs/adr/README.md)。
+- 模块所有权和依赖图见[架构说明](ARCHITECTURE.md)，实现层治理进度与待决事项见[治理记录](docs/engineering/architecture-progress.md)。长期边界见 [ADR 索引](docs/adr/README.md)。
 - [术语](docs/product/glossary.md)、[指标](docs/product/metrics.md)、[数据原则](docs/product/data-principles.md) 和 [品牌边界](docs/design/brand.md) 说明产品用语与限制。
 
 当前代码不包括：购后回访、公开分享、独立 Goal 进度、账户、完整记账、数据库、同步、提醒、研究招募、公开发布、排名、人生总分和替用户做决定。当前实现与使用反馈不构成研究或市场结论；研究招募暂停，也不是当前开发前置条件。

@@ -1,5 +1,7 @@
 # purchase-decision-workbench Specification
 
+> 手动试算及其证据约束继续适用。多轮填表已由讨论页的一句话预填接替。当前讨论流程见 [PRD-0004](../../../docs/product/prd/PRD-0004-purchase-council.md)，外发与保存见 [ADR-0009](../../../docs/adr/ADR-0009-llm-purchase-discussion.md)。
+
 ## Purpose
 
 让单次购买页用自然、具体、可行动的中文完成输入、结果、缺失数据和决定四个阶段，并在不改变计算与数据边界的前提下，让用户一眼看懂主要结论、依据和限制。
