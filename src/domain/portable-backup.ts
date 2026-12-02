@@ -50,11 +50,15 @@ export function parsePortableBackup(raw: string): PortableBackup {
   }
   if (!isRecord(value) || typeof value.format !== "string") return { status: "invalid", reason: "malformed" };
   if (value.format === LOCAL_DATA_FORMAT) {
-    if (raw.length > MAX_LOCAL_DATA_CODE_UNITS) return { status: "invalid", reason: "malformed" };
+    const oversized = raw.length > MAX_LOCAL_DATA_CODE_UNITS;
+    if (oversized && typeof value.exported_at !== "string") return { status: "invalid", reason: "malformed" };
     const parsed = decodeLocalBackup(value);
-    return parsed.status === "valid"
-      ? { status: "valid", kind: "v1", document: parsed.document }
-      : { status: "invalid", reason: parsed.reason };
+    if (parsed.status !== "valid") return parsed;
+    // @1 曾按两空格缩进导出。只给这类历史文件扣除排版开销，裸文档仍按原长校验。
+    if (oversized && (!fitsDocument(parsed.document, MAX_LOCAL_DATA_CODE_UNITS) || raw !== `${JSON.stringify(value, null, 2)}\n`)) {
+      return { status: "invalid", reason: "malformed" };
+    }
+    return { status: "valid", kind: "v1", document: parsed.document };
   }
   if (value.format !== PORTABLE_BACKUP_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   if (!hasExactKeys(value, ["format", "exported_at", "profile", "discussions"])) return { status: "invalid", reason: "malformed" };

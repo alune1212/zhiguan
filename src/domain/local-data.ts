@@ -37,18 +37,12 @@ export type LocalDataWriteResult =
   | { readonly status: "invalid"; readonly reason: "malformed" | "unsupported-version" | "invalid-document" }
   | { readonly status: "unavailable"; readonly reason: "storage-unavailable" | "locks-unavailable" | "write-failed" };
 
-export type LocalDataClearResult =
-  | { readonly status: "cleared" }
-  | Exclude<LocalDataWriteResult, { readonly status: "saved" } | { readonly status: "not-found" }>;
-
-export type LocalBackupParseResult =
+type LocalBackupParseResult =
   | { readonly status: "valid"; readonly document: LocalDataDocument }
   | { readonly status: "invalid"; readonly reason: "malformed" | "unsupported-version" };
 
 export const MAX_LOCAL_DATA_CODE_UNITS = 5_000_000;
 const MAX_DOCUMENT_STORAGE_BYTES = MAX_LOCAL_DATA_CODE_UNITS * 2;
-// UTF-8 文件最多每个码元 3 字节，所以读文件的字节上限仍是 15_000_000。
-const MAX_BACKUP_FILE_BYTES = MAX_LOCAL_DATA_CODE_UNITS * 3;
 const MAX_CALENDAR_VALIDATION_WORK = 512;
 const PROFILE_KEYS = ["income", "timeZone", "workDays", "periods", "exceptions", "updatedAt", "scheduleSource"] as const;
 
@@ -94,10 +88,6 @@ export async function deleteFavorite(id: string, expectedRevision: string | null
   });
 }
 
-export async function clearLocalData(expectedRevision: string | null): Promise<LocalDataClearResult> {
-  return withCurrentLocalData(expectedRevision, removeDocument);
-}
-
 export async function restoreLocalData(source: LocalDataContent | LocalDataDocument, expectedRevision: string | null): Promise<LocalDataWriteResult> {
   const content = contentForRestore(source);
   if (!content) return { status: "invalid", reason: "invalid-document" };
@@ -110,40 +100,11 @@ export async function restoreInvalidLocalData(source: LocalDataContent | LocalDa
   return withCurrentLocalData({ damagedRaw: expectedRaw }, () => writeDocument(content));
 }
 
-export async function clearInvalidLocalData(expectedRaw: string): Promise<LocalDataClearResult> {
-  return withCurrentLocalData({ damagedRaw: expectedRaw }, removeDocument);
-}
-
-export function createLocalBackup(document: LocalDataDocument, exportedAt = new Date()): string {
-  if (!isLocalDataDocument(document) || !Number.isFinite(exportedAt.getTime())) throw new RangeError("invalid-local-data");
-  return `${JSON.stringify({ ...document, exported_at: exportedAt.toISOString() }, null, 2)}\n`;
-}
-
-export async function parseLocalBackupFile(file: Pick<File, "size" | "text">): Promise<LocalBackupParseResult> {
-  if (file.size > MAX_BACKUP_FILE_BYTES) return { status: "invalid", reason: "malformed" };
-  return parseLocalBackup(await file.text());
-}
-
-export function parseLocalBackup(raw: string): LocalBackupParseResult {
-  if (storageBytes(raw) > MAX_DOCUMENT_STORAGE_BYTES) return { status: "invalid", reason: "malformed" };
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return { status: "invalid", reason: "malformed" };
-  }
-  return decodeLocalBackup(value);
-}
-
 export function decodeLocalBackup(value: unknown): LocalBackupParseResult {
   if (!isRecord(value)) return { status: "invalid", reason: "malformed" };
   if (typeof value.format === "string" && value.format !== LOCAL_DATA_FORMAT) return { status: "invalid", reason: "unsupported-version" };
-  const allowedKeys = Object.hasOwn(value, "exported_at")
-    ? ["format", "revision", "profile", "favorites", "exported_at"]
-    : ["format", "revision", "profile", "favorites"];
-  if (!hasExactKeys(value, allowedKeys) || value.format !== LOCAL_DATA_FORMAT || !isRevision(value.revision)) return { status: "invalid", reason: "malformed" };
-  if (Object.hasOwn(value, "exported_at") && !isIsoDate(value.exported_at)) return { status: "invalid", reason: "malformed" };
-  const document = { format: LOCAL_DATA_FORMAT, revision: value.revision, profile: value.profile, favorites: value.favorites };
+  const { exported_at, ...document } = value;
+  if (Object.hasOwn(value, "exported_at") && !isIsoDate(exported_at)) return { status: "invalid", reason: "malformed" };
   return isLocalDataDocument(document)
     ? { status: "valid", document }
     : { status: "invalid", reason: "malformed" };
@@ -173,11 +134,6 @@ function withCurrentLocalData<const T extends { readonly status: string }>(
     const current = readLocalData();
     return checkStorageBaseline(current, expected) ?? update(current.document);
   });
-}
-
-function removeDocument() {
-  globalThis.localStorage.removeItem(LOCAL_DATA_STORAGE_KEY);
-  return { status: "cleared" } as const;
 }
 
 export function prepareLocalData(content: LocalDataContent) {

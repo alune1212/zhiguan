@@ -5,15 +5,10 @@ import { createPurchaseSnapshot } from "../src/domain/purchase-snapshot";
 import * as snapshotValidation from "../src/domain/purchase-snapshot";
 import {
   addFavorite,
-  clearInvalidLocalData,
-  clearLocalData,
   commitLocalData,
-  createLocalBackup,
   deleteFavorite,
   LOCAL_DATA_FORMAT,
   LOCAL_DATA_STORAGE_KEY,
-  parseLocalBackup,
-  parseLocalBackupFile,
   readLocalData,
   restoreInvalidLocalData,
   restoreLocalData,
@@ -82,15 +77,9 @@ let storage: MemoryStorage;
 let revision = 0;
 
 describe("backup file read boundary", () => {
-  it("rejects oversized files before reading them", async () => {
-    const text = vi.fn(async () => "{}");
-    expect(await parseLocalBackupFile({ size: 15_000_001, text })).toEqual({ status: "invalid", reason: "malformed" });
-    expect(text).not.toHaveBeenCalled();
-  });
-
   it("retains the decoded character limit after the bounded read", async () => {
     const text = vi.fn(async () => " ".repeat(5_000_001));
-    expect(await parseLocalBackupFile({ size: 5_000_001, text })).toEqual({ status: "invalid", reason: "malformed" });
+    expect(await parsePortableBackupFile({ size: 5_000_001, text })).toEqual({ status: "invalid", reason: "malformed" });
     expect(text).toHaveBeenCalledOnce();
     expect(storageBytes(" ".repeat(5_000_001))).toBe(10_000_002);
     expect(parsePortableBackup(" ".repeat(5_000_001))).toEqual({ status: "invalid", reason: "malformed" });
@@ -111,8 +100,8 @@ describe("backup file read boundary", () => {
     });
     const file = new File([raw], "备份.json", { type: "application/json" });
     expect(file.size).toBeGreaterThan(raw.length);
-    expect(await parseLocalBackupFile(file)).toEqual(parseLocalBackup(raw));
-    expect((await parseLocalBackupFile(file)).status).toBe("valid");
+    expect(await parsePortableBackupFile(file)).toEqual(parsePortableBackup(raw));
+    expect((await parsePortableBackupFile(file)).status).toBe("valid");
   });
 });
 
@@ -153,7 +142,6 @@ describe("local document size", () => {
     expect(raw.length).toBeLessThanOrEqual(5_000_000);
     expect(storageBytes(raw)).toBeLessThanOrEqual(10_000_000);
     expect(new TextEncoder().encode(raw).length).toBeGreaterThan(10_000_000);
-    expect(parseLocalBackup(raw).status).toBe("valid");
     expect(parsePortableBackup(raw)).toMatchObject({ status: "valid", kind: "v1" });
     storage.setItem(LOCAL_DATA_STORAGE_KEY, raw);
     const read = readLocalData();
@@ -164,7 +152,7 @@ describe("local document size", () => {
     const atLimit = `${core}${" ".repeat(5_000_000 - core.length)}`;
     expect(atLimit.length).toBe(5_000_000);
     expect(storageBytes(atLimit)).toBe(10_000_000);
-    expect(parseLocalBackup(atLimit).status).toBe("valid");
+    expect(parsePortableBackup(atLimit).status).toBe("valid");
     expect(parsePortableBackup(`${atLimit} `)).toEqual({ status: "invalid", reason: "malformed" });
   });
 });
@@ -183,6 +171,22 @@ describe("整库备份容量", () => {
     const parsed = parsePortableBackup(previous);
     expect(parsed.status).toBe("valid");
     if (parsed.status === "valid") expect(parsed.document.favorites.length).toBe(1100);
+  });
+
+  it("从文件恢复原程序生成的大型 @1 缩进备份，额外堆叠空白仍超限", async () => {
+    const document = { format: LOCAL_DATA_FORMAT, revision: "旧资料", profile, favorites:
+      Array.from({ length: 1250 }, (_, index) => ({ ...favorite, id: String(index) })) };
+    const previous = `${JSON.stringify({ ...document, exported_at: at.toISOString() }, null, 2)}\n`;
+    expect(JSON.stringify(document).length).toBeLessThan(5_000_000);
+    expect(previous.length).toBeGreaterThan(5_000_000);
+    const file = new File([previous], "历史备份.json", { type: "application/json" });
+    const parsed = await parsePortableBackupFile(file);
+    expect(parsed.status).toBe("valid");
+    if (parsed.status === "valid") {
+      expect(parsed.kind).toBe("v1");
+      expect(parsed.document.favorites).toHaveLength(1250);
+    }
+    expect(parsePortableBackup(`${previous} `)).toEqual({ status: "invalid", reason: "malformed" });
   });
 
   it("两份文档均合规时允许合计超过单文档上限，超限的子文档仍被拒绝", () => {
@@ -229,10 +233,10 @@ describe("local data and backups", () => {
     const saved = await commitLocalData(content, null);
     expect(saved.status).toBe("saved");
     if (saved.status !== "saved") return;
-    const backup = JSON.parse(createLocalBackup(saved.document));
+    const backup = JSON.parse(saved.raw);
     backup.favorites[0].snapshot.results[0].display = "0.00";
 
-    expect(parseLocalBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
+    expect(parsePortableBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
     expect(await restoreLocalData({ profile: backup.profile, favorites: backup.favorites }, saved.document.revision)).toEqual({ status: "invalid", reason: "invalid-document" });
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(saved.raw);
   });
@@ -257,10 +261,10 @@ describe("local data and backups", () => {
     const backup = { format: LOCAL_DATA_FORMAT, revision: "calendar-backup", profile: null, favorites };
     const validate = vi.spyOn(snapshotValidation, "isPurchaseSnapshotV2");
     try {
-      expect(parseLocalBackup(JSON.stringify({ ...backup, favorites: favorites.slice(0, 1) })).status).toBe("valid");
+      expect(parsePortableBackup(JSON.stringify({ ...backup, favorites: favorites.slice(0, 1) })).status).toBe("valid");
       expect(validate).toHaveBeenCalledOnce();
       validate.mockClear();
-      expect(parseLocalBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
+      expect(parsePortableBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
       expect(await restoreLocalData(backup, null)).toEqual({ status: "invalid", reason: "invalid-document" });
       expect(validate).not.toHaveBeenCalled();
       expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
@@ -285,10 +289,10 @@ describe("local data and backups", () => {
     };
     const emptySnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), { code: "", rationale: "", reviewCondition: "" }, { comparisonMonth: "2026-09", timeZone: "UTC" });
     const favorites = Array.from({ length: 513 }, (_, index) => ({ id: `empty-${index}`, savedAt: emptySnapshot.exported_at, snapshot: emptySnapshot }));
-    expect(parseLocalBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) })).status).toBe("valid");
+    expect(parsePortableBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) })).status).toBe("valid");
     const validate = vi.spyOn(snapshotValidation, "isPurchaseSnapshotV2");
     try {
-      expect(parseLocalBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites }))).toEqual({ status: "invalid", reason: "malformed" });
+      expect(parsePortableBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites }))).toEqual({ status: "invalid", reason: "malformed" });
       expect(validate).not.toHaveBeenCalled();
     } finally {
       validate.mockRestore();
@@ -324,7 +328,7 @@ describe("local data and backups", () => {
     expect(restored.status).toBe("ready");
     if (restored.status === "ready") {
       expect(restored.document.favorites).toHaveLength(170);
-      expect(parseLocalBackup(createLocalBackup(restored.document)).status).toBe("valid");
+      expect(parsePortableBackup(createPortableBackup(restored.document, null)).status).toBe("valid");
     }
   });
 
@@ -370,7 +374,7 @@ describe("local data and backups", () => {
 
     storage.failSet = false;
     storage.failRemove = true;
-    expect(await clearLocalData(favorited.document.revision)).toEqual({ status: "unavailable", reason: "write-failed" });
+    expect(await clearAllLocalData(readLocalData(), readDiscussions())).toEqual({ status: "unavailable", reason: "write-failed" });
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(beforeFailure);
   });
 
@@ -383,7 +387,7 @@ describe("local data and backups", () => {
 
     storage.failSet = false;
     storage.failRemove = true;
-    expect(await clearInvalidLocalData(damagedRaw)).toEqual({ status: "unavailable", reason: "write-failed" });
+    expect(await clearAllLocalData(readLocalData(), readDiscussions())).toEqual({ status: "unavailable", reason: "write-failed" });
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(damagedRaw);
   });
 
@@ -432,7 +436,7 @@ describe("local data and backups", () => {
     expect(result.status).toBe("saved");
     if (result.status === "saved") {
       expect(result.document.favorites[0]?.snapshot.inputs.income).toBe("bad-income");
-      expect(parseLocalBackup(createLocalBackup(result.document)).status).toBe("valid");
+      expect(parsePortableBackup(createPortableBackup(result.document, null)).status).toBe("valid");
     }
   });
 
@@ -444,7 +448,7 @@ describe("local data and backups", () => {
       profile: null,
       favorites: [{ id: "favorite", savedAt: "2026-09-22T10:00:00.000Z", snapshot: malformedSnapshot }],
     };
-    expect(parseLocalBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
+    expect(parsePortableBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
   });
 
   it("round-trips the versioned backup and rejects bad versions or extra fields", async () => {
@@ -455,20 +459,20 @@ describe("local data and backups", () => {
     expect(added.status).toBe("saved");
     if (added.status !== "saved") return;
 
-    const backup = createLocalBackup(added.document, new Date("2026-09-22T10:05:00.000Z"));
-    const parsed = parseLocalBackup(backup);
+    const backup = JSON.stringify({ ...added.document, exported_at: "2026-09-22T10:05:00.000Z" });
+    const parsed = parsePortableBackup(backup);
     expect(parsed.status).toBe("valid");
     if (parsed.status === "valid") {
       expect(parsed.document.profile).toEqual(profile);
       expect(parsed.document.favorites).toEqual(added.document.favorites);
     }
-    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
-    expect(parseLocalBackup(JSON.stringify({ format: "zhiguan-local-backup@2" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
-    expect(parseLocalBackup("{")).toEqual({ status: "invalid", reason: "malformed" });
+    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
+    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-local-backup@99" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
+    expect(parsePortableBackup("{")).toEqual({ status: "invalid", reason: "malformed" });
 
     const withUnknownField = JSON.parse(backup) as Record<string, unknown>;
     withUnknownField.transcript = "must not enter local data";
-    expect(parseLocalBackup(JSON.stringify(withUnknownField))).toEqual({ status: "invalid", reason: "malformed" });
+    expect(parsePortableBackup(JSON.stringify(withUnknownField))).toEqual({ status: "invalid", reason: "malformed" });
 
     const restored = await restoreLocalData(parsed.status === "valid" ? parsed.document : validContent(), added.document.revision);
     expect(restored.status).toBe("saved");
@@ -489,17 +493,18 @@ describe("local data and backups", () => {
     expect(staleRestore.status).toBe("conflict");
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(nextDamagedRaw);
 
-    expect(await clearInvalidLocalData(nextDamagedRaw)).toEqual({ status: "cleared" });
+    expect(await clearAllLocalData(readLocalData(), readDiscussions())).toEqual({ status: "cleared" });
     expect(readLocalData().status).toBe("empty");
   });
 
   it("clears valid data only when its current revision still matches", async () => {
+    const beforeSave = readLocalData();
     const saved = await commitLocalData(validContent(), null);
     expect(saved.status).toBe("saved");
     if (saved.status !== "saved") return;
-    expect(await clearLocalData("stale-revision")).toEqual({ status: "conflict", currentRevision: saved.document.revision });
+    expect(await clearAllLocalData(beforeSave, readDiscussions())).toEqual({ status: "conflict", currentRevision: saved.document.revision });
     expect(readLocalData().status).toBe("ready");
-    expect(await clearLocalData(saved.document.revision)).toEqual({ status: "cleared" });
+    expect(await clearAllLocalData(readLocalData(), readDiscussions())).toEqual({ status: "cleared" });
     expect(readLocalData().status).toBe("empty");
   });
 

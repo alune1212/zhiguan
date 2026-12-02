@@ -40,7 +40,7 @@ import {
   withUpdatedDecision,
   type DiscussionRecord,
 } from "../src/domain/discussion-store";
-import { LOCAL_DATA_STORAGE_KEY, commitLocalData, parseLocalBackup, readLocalData } from "../src/domain/local-data";
+import { LOCAL_DATA_STORAGE_KEY, commitLocalData, readLocalData } from "../src/domain/local-data";
 import { createPortableBackup, parsePortableBackup } from "../src/domain/portable-backup";
 
 const now = new Date("2026-09-23T01:00:00.000Z");
@@ -519,7 +519,7 @@ describe("discussion storage and old backups", () => {
     expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toContain("zhiguan-discussions@1");
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).not.toContain("zhiguan-discussions@1");
     const incomeRaw = storage.getItem(LOCAL_DATA_STORAGE_KEY) ?? "";
-    expect(parseLocalBackup(incomeRaw).status).toBe("valid");
+    expect(parsePortableBackup(incomeRaw)).toMatchObject({ status: "valid", kind: "v1" });
 
     const removed = await deleteDiscussion("discussion-1", saved.status === "saved" ? saved.document.revision : null);
     expect(removed.status).toBe("saved");
@@ -545,7 +545,6 @@ describe("discussion storage and old backups", () => {
     if (first.status !== "saved") throw new Error("discussion");
     vi.stubGlobal("crypto", { randomUUID: () => "revision-2" });
     const backup = JSON.parse(JSON.stringify({ ...savedProfile.document, exported_at: "2026-09-23T02:00:00.000Z" })) as unknown;
-    expect(parseLocalBackup(JSON.stringify(backup)).status).toBe("valid");
     const portable = parsePortableBackup(JSON.stringify(backup));
     expect(portable.status).toBe("valid");
     if (portable.status === "valid") expect(portable.kind).toBe("v1");
@@ -554,7 +553,6 @@ describe("discussion storage and old backups", () => {
     const exported = createPortableBackup(savedProfile.document, first.document, new Date("2026-09-23T02:00:00.000Z"));
     const parsed = parsePortableBackup(exported);
     expect(parsed).toMatchObject({ status: "valid", kind: "v2" });
-    expect(parseLocalBackup(exported)).toEqual({ status: "invalid", reason: "unsupported-version" });
     expect(exported).not.toContain(secret);
   });
 
