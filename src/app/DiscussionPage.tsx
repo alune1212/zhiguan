@@ -23,7 +23,7 @@ import {
   type DiscussionsReadResult,
   type DiscussionsWriteResult,
 } from "../domain/discussion-store";
-import { buildFactCard, factCardForModel, type FactCard, type FactEvidence, type FactField } from "../domain/fact-card";
+import { buildFactCard, factCardForModel, FACT_FIELDS, type FactCard, type FactEvidence } from "../domain/fact-card";
 import { calculateIncome, type IncomeProfile } from "../domain/income";
 import { defaultPersonas, personaProblems, type Persona } from "../domain/personas";
 import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
@@ -36,22 +36,6 @@ const EVIDENCE_LABEL: Record<FactEvidence, string> = {
   forecast: "预测",
   "insufficient-data": "数据不足",
 };
-
-const FACT_ROWS: readonly { readonly key: keyof FactCard; readonly label: string }[] = [
-  { key: "monthlyIncome", label: "月收入" },
-  { key: "hourlyIncome", label: "每小时收入" },
-  { key: "workdayIncome", label: "一个工作日的收入" },
-  { key: "workTimeEquivalent", label: "工时等价" },
-  { key: "availableMargin", label: "本月可用金额" },
-  { key: "purchaseAfterMargin", label: "买完后本月还剩" },
-  { key: "perUseCost", label: "单次使用成本" },
-  { key: "holdingDailyCost", label: "持有日成本" },
-  { key: "emergencyFund", label: "应急金" },
-  { key: "otherSavings", label: "其他存款" },
-  { key: "purchasePrice", label: "购买价格" },
-  { key: "frequencyCount", label: "使用次数" },
-  { key: "holdingDays", label: "预计持有天数" },
-];
 
 interface Draft {
   sentence: string;
@@ -130,9 +114,9 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
       <h2 id={headingId}>事实卡</h2>
       <p>这些数字由已保存的收入资料和本页已确认的输入算出。模型不参与计算。看板上随时变化的累计和速率不在这张卡上。</p>
       <dl className="fact-list">
-        {FACT_ROWS.map((row) => {
+        {FACT_FIELDS.map((row) => {
           const field = card[row.key];
-          if (!isFactField(field)) return null;
+          if (!field) return null;
           return (
             <div key={row.key}>
               <dt>{row.label}</dt>
@@ -871,10 +855,6 @@ function discussionWriteFailureNotice(result: DiscussionsWriteResult, fallback: 
   if (result.status === "unavailable" && result.reason === "storage-full") return storageFullNotice(result.records, result.bytes);
   if (result.status === "unavailable" && result.reason === "too-many") return "已保存的讨论已满 100 条。请先删除旧的，这次没有写入。";
   return fallback;
-}
-
-function isFactField(value: FactCard[keyof FactCard]): value is FactField {
-  return typeof value === "object" && value !== null && "evidence" in value && "display" in value;
 }
 
 function failedSpeech(persona: Persona): RoundSpeech {

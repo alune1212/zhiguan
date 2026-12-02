@@ -7,7 +7,7 @@ import {
   defaultPersonas,
   personaProblems,
 } from "../src/domain/personas";
-import { buildFactCard, isFactCard, type FactCard } from "../src/domain/fact-card";
+import { buildFactCard, factCardForModel, isFactCard, type FactCard } from "../src/domain/fact-card";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
 import {
   checkSentence,
@@ -96,6 +96,36 @@ describe("purchase fact card", () => {
     expect(serialized).not.toContain("todayIncome");
     expect(serialized).not.toContain("perSecond");
     expect(isFactCard(card)).toBe(true);
+  });
+
+  it("外发只复制公开字段，并保留原有顺序、必选性和展示数字的引用顺序", () => {
+    const card = cardFor({
+      frequency: { count: "2.5", period: "week", evidence: "estimated" },
+      holdingDays: { days: "365", evidence: "user-confirmed" },
+      emergencyFund: { amount: "500", evidence: "estimated" },
+      otherSavings: { amount: "900", evidence: "estimated" },
+    });
+    const keys = [
+      "monthlyIncome", "hourlyIncome", "workdayIncome", "workTimeEquivalent", "availableMargin",
+      "purchaseAfterMargin", "perUseCost", "holdingDailyCost", "emergencyFund", "otherSavings",
+      "purchasePrice", "frequencyCount", "holdingDays",
+    ] as const;
+    const optional = new Set<string>(["emergencyFund", "otherSavings", "frequencyCount", "holdingDays"]);
+    const extended = {
+      ...card, extra: true,
+      purchasePrice: { ...card.purchasePrice, extra: true, exact: { ...card.purchasePrice.exact!, extra: true } },
+    };
+    const projected = factCardForModel(extended);
+    expect(Object.keys(projected)).toEqual(["format", "currency", "ruleset", "comparisonMonth", "timeZone", ...keys, "citations"]);
+    expect(projected).toEqual(card);
+    expect(projected.citations).toEqual([...new Set(keys.map((key) => card[key]?.display).filter(Boolean))]);
+    expect(isFactCard(null)).toBe(false);
+    for (const key of keys) {
+      const missing = { ...card };
+      Reflect.deleteProperty(missing, key);
+      expect(isFactCard(missing)).toBe(optional.has(key));
+      expect(isFactCard({ ...card, [key]: [] })).toBe(false);
+    }
   });
 
   it("keeps missing margin, holding days, emergency fund and other savings distinct", () => {
