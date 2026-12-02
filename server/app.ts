@@ -110,14 +110,17 @@ function speechList(value: unknown): CitedSpeech[] | null {
   if (!Array.isArray(value) || value.length > PERSONA_MAX_ENABLED) return null;
   const speeches: CitedSpeech[] = [];
   for (const item of value) {
-    if (!isRecord(item) || typeof item.personaId !== "string" || typeof item.name !== "string" || typeof item.text !== "string") return null;
+    if (!isRecord(item) || typeof item.personaId !== "string" || typeof item.name !== "string" || typeof item.text !== "string")
+      return null;
     if ([...item.text].length > 4000 || [...item.name].length > PERSONA_TEXT_MAX) return null;
     speeches.push({ personaId: item.personaId, name: item.name, text: item.text });
   }
   return speeches;
 }
 
-async function readJson(c: { req: { header: (name: string) => string | undefined; text: () => Promise<string> } }): Promise<Record<string, unknown> | null> {
+async function readJson(c: {
+  req: { header: (name: string) => string | undefined; text: () => Promise<string> };
+}): Promise<Record<string, unknown> | null> {
   const contentType = c.req.header("content-type")?.split(";")[0]?.trim();
   if (contentType !== "application/json") return null;
   let raw = "";

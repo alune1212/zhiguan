@@ -21,7 +21,10 @@ describe("购买草稿的数字依据", () => {
     expect(Object.values(estimated.evidence)).toEqual(["estimated", "estimated", "estimated", "estimated"]);
     const confirmed = confirmPurchaseInput(estimated, estimates, false);
     expect(confirmed.evidence).toEqual({
-      income: "estimated", workHours: "estimated", fixedExpenses: "user-confirmed", purchaseAmount: "user-confirmed",
+      income: "estimated",
+      workHours: "estimated",
+      fixedExpenses: "user-confirmed",
+      purchaseAmount: "user-confirmed",
     });
   });
 

@@ -166,7 +166,8 @@ describe("收入资料会话", () => {
     await setInput("income-monthly", "8400");
     await click("导出备份");
     expect(JSON.parse(vi.mocked(downloadJson).mock.calls[0]![0])).toMatchObject({
-      profile: { profile: null, favorites: [] }, discussions,
+      profile: { profile: null, favorites: [] },
+      discussions,
     });
     expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
   });

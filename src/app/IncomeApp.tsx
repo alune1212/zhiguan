@@ -3,7 +3,16 @@ import type { ChangeEvent, FormEvent } from "react";
 import { Settings2 } from "lucide-react";
 
 import { Alert } from "@/components/ui/alert";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -53,8 +62,17 @@ type PendingConfirmation = {
 
 const CONFIRM_COPY: Record<PendingConfirmation["kind"], { title: string; description: string; action: string }> = {
   save: { title: "保存并重算收入？", description: "今日和本月估算将按新资料重新计算；已收藏的结果保持原样。", action: "保存并重算" },
-  restore: { title: "用备份替换本地资料？", description: "新版备份会替换收入资料、收藏和已保存的讨论。旧版备份只替换收入资料和收藏，不删除已保存的讨论。文件只作为数据读取，不会执行。", action: "导入并替换" },
-  clear: { title: "清空本地资料？", description: "此浏览器中保存的基础资料、全部收藏、已保存的讨论和本页临时输入将被清空；已下载的备份文件不受影响。", action: "清空资料" },
+  restore: {
+    title: "用备份替换本地资料？",
+    description:
+      "新版备份会替换收入资料、收藏和已保存的讨论。旧版备份只替换收入资料和收藏，不删除已保存的讨论。文件只作为数据读取，不会执行。",
+    action: "导入并替换",
+  },
+  clear: {
+    title: "清空本地资料？",
+    description: "此浏览器中保存的基础资料、全部收藏、已保存的讨论和本页临时输入将被清空；已下载的备份文件不受影响。",
+    action: "清空资料",
+  },
   delete: { title: "删除这条收藏？", description: "仅删除这条收藏，基础资料和其他收藏不会改变。", action: "删除收藏" },
   reload: { title: "重新载入最新资料？", description: "当前未保存的编辑将被放弃，改为浏览器中最新保存的内容。", action: "放弃编辑并载入" },
 };
@@ -102,9 +120,12 @@ export function favoriteRecalculationInput(
   const savedInput = decisionInputFromSnapshot(snapshot);
   const savedWorkTime = savedInput.workTime;
   const incompleteCustom = savedWorkTime.mode === "custom" && (!savedWorkTime.daysPerWeek || !savedWorkTime.hoursPerDay);
-  const workTime = savedWorkTime.mode === "calendar"
-    ? calculation?.workTimeInput ?? { mode: "unselected" as const }
-    : incompleteCustom ? { mode: "unselected" as const } : savedWorkTime;
+  const workTime =
+    savedWorkTime.mode === "calendar"
+      ? (calculation?.workTimeInput ?? { mode: "unselected" as const })
+      : incompleteCustom
+        ? { mode: "unselected" as const }
+        : savedWorkTime;
   const income = profile.income;
   return {
     ...savedInput,
@@ -137,12 +158,19 @@ export function FavoriteCard({
     <article className="income-favorite-card">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">{snapshot.comparison_month} · 收藏于 {dateTimeDisplay(favorite.savedAt, snapshot.time_zone)}</p>
+          <p className="eyebrow">
+            {snapshot.comparison_month} · 收藏于 {dateTimeDisplay(favorite.savedAt, snapshot.time_zone)}
+          </p>
           <h2>{snapshot.inputs.value_expectation || "一笔购买"}</h2>
         </div>
-        <Badge variant="secondary" className="income-decision-label">{DECISION_OPTIONS.find((option) => option.code === snapshot.decision.code)?.label ?? "尚未决定"}</Badge>
+        <Badge variant="secondary" className="income-decision-label">
+          {DECISION_OPTIONS.find((option) => option.code === snapshot.decision.code)?.label ?? "尚未决定"}
+        </Badge>
       </div>
-      <p className="income-favorite-result"><span>当时工作时间等价</span><strong>{workTimeResult?.display ?? "资料不足"}</strong></p>
+      <p className="income-favorite-result">
+        <span>当时工作时间等价</span>
+        <strong>{workTimeResult?.display ?? "资料不足"}</strong>
+      </p>
       <p>当时金额 {snapshotCurrencyDisplay(snapshot.inputs.purchase_amount)} · 这是收藏时的结果，不会自动重算。</p>
       <details className="income-snapshot-details">
         <summary>查看当时的结果与依据</summary>
@@ -154,12 +182,21 @@ export function FavoriteCard({
             </div>
           ))}
         </dl>
-        <p>当时收入 {snapshotCurrencyDisplay(snapshot.inputs.income)}；比较月份 {snapshot.comparison_month}；时区 {snapshot.time_zone}。</p>
-        <p>{snapshot.inputs.work_time_basis.mode === "calendar" ? "按当月日历作息估算" : "使用当时选择的工作时间口径"}；规则版本 {snapshot.ruleset_version}。</p>
+        <p>
+          当时收入 {snapshotCurrencyDisplay(snapshot.inputs.income)}；比较月份 {snapshot.comparison_month}；时区 {snapshot.time_zone}。
+        </p>
+        <p>
+          {snapshot.inputs.work_time_basis.mode === "calendar" ? "按当月日历作息估算" : "使用当时选择的工作时间口径"}；规则版本{" "}
+          {snapshot.ruleset_version}。
+        </p>
         <p>当时的决定依据：{snapshot.decision.rationale || "未填写"}</p>
         <div className="income-form-actions">
-          <Button variant="secondary" type="button" disabled={disabled} onClick={() => onRecalculate(snapshot)}>用当前资料重新试算</Button>
-          <Button variant="destructive" type="button" disabled={disabled} onClick={() => onDelete(favorite)}>删除收藏</Button>
+          <Button variant="secondary" type="button" disabled={disabled} onClick={() => onRecalculate(snapshot)}>
+            用当前资料重新试算
+          </Button>
+          <Button variant="destructive" type="button" disabled={disabled} onClick={() => onDelete(favorite)}>
+            删除收藏
+          </Button>
         </div>
       </details>
     </article>
@@ -221,22 +258,22 @@ export function IncomeApp() {
     }
     if (previousViewRef.current === view) return;
     previousViewRef.current = view;
-    const headingId = view === "purchase" ? "page-title"
-      : view === "discussion" ? "discussion-heading"
-        : view === "dashboard" ? "income-today-heading"
-          : view === "favorites" ? "favorites-heading" : "setup-heading";
+    const headingId =
+      view === "purchase"
+        ? "page-title"
+        : view === "discussion"
+          ? "discussion-heading"
+          : view === "dashboard"
+            ? "income-today-heading"
+            : view === "favorites"
+              ? "favorites-heading"
+              : "setup-heading";
     document.getElementById(headingId)?.focus();
   }, [loaded, view]);
 
-  const calculation = useMemo(
-    () => profile && view !== "discussion" ? calculateIncome(profile, now) : null,
-    [profile, view, now],
-  );
+  const calculation = useMemo(() => (profile && view !== "discussion" ? calculateIncome(profile, now) : null), [profile, view, now]);
   const favorites = stored.status === "ready" ? stored.document.favorites : [];
-  const sortedFavorites = useMemo(
-    () => favorites.slice().sort((left, right) => right.savedAt.localeCompare(left.savedAt)),
-    [favorites],
-  );
+  const sortedFavorites = useMemo(() => favorites.slice().sort((left, right) => right.savedAt.localeCompare(left.savedAt)), [favorites]);
   const expectedRevision = stored.status === "ready" ? stored.document.revision : null;
 
   const requestConfirmation = (kind: PendingConfirmation["kind"], run: PendingConfirmation["run"]) => {
@@ -457,9 +494,11 @@ export function IncomeApp() {
       const parsed = await parsePortableBackupFile(file);
       if (!isCurrent()) return;
       if (parsed.status === "invalid") {
-        setNotice(parsed.reason === "unsupported-version"
-          ? "这个备份版本暂不支持，原有资料没有变化。"
-          : "文件不是有效的值观本地备份，原有资料没有变化。");
+        setNotice(
+          parsed.reason === "unsupported-version"
+            ? "这个备份版本暂不支持，原有资料没有变化。"
+            : "文件不是有效的值观本地备份，原有资料没有变化。",
+        );
         return;
       }
       if (conflict) {
@@ -476,9 +515,11 @@ export function IncomeApp() {
             applyReadResult({ status: "ready", document: result.document, raw: result.raw });
             setPurchaseInput(undefined);
             setPurchaseKey((current) => current + 1);
-            setNotice(parsed.kind === "v1"
-              ? "旧备份已恢复收入资料和收藏。已保存的讨论还留在此浏览器。"
-              : "备份已恢复。新版备份里的讨论记录也已按文件替换。");
+            setNotice(
+              parsed.kind === "v1"
+                ? "旧备份已恢复收入资料和收藏。已保存的讨论还留在此浏览器。"
+                : "备份已恢复。新版备份里的讨论记录也已按文件替换。",
+            );
           } else if (result.status === "rollback-failed") {
             reportIncompleteBackupWrite();
           } else if (result.status === "conflict") {
@@ -506,9 +547,11 @@ export function IncomeApp() {
       const latest = readLocalData();
       if (!isSuccessfulLocalDataRead(latest)) {
         setConflict(true);
-        setNotice(latest.status === "unavailable"
-          ? "无法读取浏览器中的最新资料；当前编辑仍保留，请检查存储后重试。"
-          : "浏览器中的最新资料损坏或版本不支持；当前编辑仍保留，请导入有效备份后重试。");
+        setNotice(
+          latest.status === "unavailable"
+            ? "无法读取浏览器中的最新资料；当前编辑仍保留，请检查存储后重试。"
+            : "浏览器中的最新资料损坏或版本不支持；当前编辑仍保留，请导入有效备份后重试。",
+        );
         return;
       }
       applyReadResult(latest);
@@ -553,12 +596,16 @@ export function IncomeApp() {
       setPurchaseInput(input);
     } else {
       const next = calculateIncomeForMonth(profile, month);
-      setPurchaseInput(next.workTimeInput ? {
-        ...input,
-        workHours: "",
-        workTime: next.workTimeInput,
-        evidence: { ...input.evidence, workHours: "estimated" },
-      } : input);
+      setPurchaseInput(
+        next.workTimeInput
+          ? {
+              ...input,
+              workHours: "",
+              workTime: next.workTimeInput,
+              evidence: { ...input.evidence, workHours: "estimated" },
+            }
+          : input,
+      );
       if (!next.workTimeInput) setNotice("这个月份的作息暂时无法可靠计算，已保留当前试算内容。");
     }
     setPurchaseKey((current) => current + 1);
@@ -574,25 +621,57 @@ export function IncomeApp() {
     });
   };
 
-  const backupControls = <>
-    <Button variant="secondary" type="button" onClick={exportBackup} disabled={!loaded || busy}>导出备份</Button>
-    <label className="secondary-button income-file-button">
-      导入备份
-      <input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} />
-    </label>
-  </>;
+  const backupControls = (
+    <>
+      <Button variant="secondary" type="button" onClick={exportBackup} disabled={!loaded || busy}>
+        导出备份
+      </Button>
+      <label className="secondary-button income-file-button">
+        导入备份
+        <input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} />
+      </label>
+    </>
+  );
 
   return (
     <>
-      {view !== "purchase" ? <header className="app-shell topbar income-topbar">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); setView(profile ? "discussion" : "setup"); }}>值观</a>
-        <nav aria-label="主导航" className="income-navigation">
-          {profile && view !== "discussion" ? <Button variant="ghost" type="button" onClick={() => setView("discussion")}>讨论这笔购买</Button> : null}
-          {profile && view !== "dashboard" ? <Button variant="ghost" type="button" onClick={() => setView("dashboard")}>收入资料</Button> : null}
-          {view !== "favorites" ? <Button variant="ghost" type="button" onClick={() => setView("favorites")}>收藏{favorites.length > 0 ? `（${favorites.length}）` : ""}</Button> : null}
-          {profile && view !== "setup" ? <Button variant="ghost" type="button" onClick={openSettings}><Settings2 aria-hidden="true" />设置</Button> : null}
-        </nav>
-      </header> : null}
+      {view !== "purchase" ? (
+        <header className="app-shell topbar income-topbar">
+          <a
+            className="brand"
+            href="/"
+            onClick={(event) => {
+              event.preventDefault();
+              setView(profile ? "discussion" : "setup");
+            }}
+          >
+            值观
+          </a>
+          <nav aria-label="主导航" className="income-navigation">
+            {profile && view !== "discussion" ? (
+              <Button variant="ghost" type="button" onClick={() => setView("discussion")}>
+                讨论这笔购买
+              </Button>
+            ) : null}
+            {profile && view !== "dashboard" ? (
+              <Button variant="ghost" type="button" onClick={() => setView("dashboard")}>
+                收入资料
+              </Button>
+            ) : null}
+            {view !== "favorites" ? (
+              <Button variant="ghost" type="button" onClick={() => setView("favorites")}>
+                收藏{favorites.length > 0 ? `（${favorites.length}）` : ""}
+              </Button>
+            ) : null}
+            {profile && view !== "setup" ? (
+              <Button variant="ghost" type="button" onClick={openSettings}>
+                <Settings2 aria-hidden="true" />
+                设置
+              </Button>
+            ) : null}
+          </nav>
+        </header>
+      ) : null}
 
       {view === "purchase" && profile ? (
         <PurchaseWorkbench
@@ -612,7 +691,9 @@ export function IncomeApp() {
             <>
               <section className="intro income-intro income-setup-intro">
                 <p className="eyebrow">个人价值流</p>
-                <h1 id="setup-heading" tabIndex={-1}>先看见时间与收入</h1>
+                <h1 id="setup-heading" tabIndex={-1}>
+                  先看见时间与收入
+                </h1>
                 <p>填一次到手月收入，就能看到按平时作息估算的今日收入变化。没有购买计划也可以直接使用。</p>
               </section>
               {stored.status === "invalid" ? (
@@ -622,7 +703,9 @@ export function IncomeApp() {
                 </Alert>
               ) : null}
               {stored.status === "unavailable" ? (
-                <Alert className="income-storage-warning" role="status">当前浏览器存储不可用。可以临时使用，保存状态会明确显示。</Alert>
+                <Alert className="income-storage-warning" role="status">
+                  当前浏览器存储不可用。可以临时使用，保存状态会明确显示。
+                </Alert>
               ) : null}
               <IncomeProfileForm
                 profile={draft}
@@ -638,41 +721,77 @@ export function IncomeApp() {
                 <p>可导出备份，或导入之前保存的值观备份。新版备份会连同讨论记录一起替换；旧版备份只替换基础资料和收藏。</p>
                 <div className="income-form-actions">
                   {backupControls}
-                  {stored.status === "ready" || stored.status === "invalid" || profile || hasStoredDiscussions ? <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空资料</Button> : null}
+                  {stored.status === "ready" || stored.status === "invalid" || profile || hasStoredDiscussions ? (
+                    <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>
+                      清空资料
+                    </Button>
+                  ) : null}
                 </div>
               </section>
               {favorites.length > 0 ? (
-                <Button variant="secondary" className="income-open-favorites" type="button" onClick={() => setView("favorites")}>查看已收藏的购买结果（{favorites.length}）</Button>
+                <Button variant="secondary" className="income-open-favorites" type="button" onClick={() => setView("favorites")}>
+                  查看已收藏的购买结果（{favorites.length}）
+                </Button>
               ) : null}
             </>
           ) : view === "favorites" ? (
             <section className="income-favorites-view">
               <div className="intro income-intro">
                 <p className="eyebrow">仅保存你主动收藏的结果</p>
-                <h1 id="favorites-heading" tabIndex={-1}>购买收藏</h1>
+                <h1 id="favorites-heading" tabIndex={-1}>
+                  购买收藏
+                </h1>
                 <p>这里展示当时保存的金额、依据和决定，不会随当前资料变化而重算。</p>
               </div>
               <div className="income-form-actions">
-                <Button variant="ghost" type="button" onClick={() => setView(profile ? "discussion" : "setup")}>{profile ? "返回讨论" : "返回基础设置"}</Button>
-                {favorites.length > 0 ? <Button variant="secondary" type="button" onClick={() => profile ? startPurchase() : setView("setup")}>{profile ? "算一笔购买" : "先填写收入资料"}</Button> : null}
+                <Button variant="ghost" type="button" onClick={() => setView(profile ? "discussion" : "setup")}>
+                  {profile ? "返回讨论" : "返回基础设置"}
+                </Button>
+                {favorites.length > 0 ? (
+                  <Button variant="secondary" type="button" onClick={() => (profile ? startPurchase() : setView("setup"))}>
+                    {profile ? "算一笔购买" : "先填写收入资料"}
+                  </Button>
+                ) : null}
               </div>
-              {favorites.length > 0 ? sortedFavorites.map((favorite) => (
-                <FavoriteCard
-                  key={favorite.id}
-                  favorite={favorite}
-                  onRecalculate={openFavorite}
-                  onDelete={(value) => { void removeFavorite(value); }}
-                  disabled={busy || conflict}
-                />
-              )) : <Empty className="income-favorites-empty"><EmptyHeader><EmptyTitle>还没有收藏</EmptyTitle><EmptyDescription>完成一笔购买计算后，可以主动保存结果，之后再回来查看。</EmptyDescription></EmptyHeader><Button type="button" onClick={() => profile ? startPurchase() : setView("setup")}>{profile ? "算一笔购买" : "先填写收入资料"}</Button></Empty>}
+              {favorites.length > 0 ? (
+                sortedFavorites.map((favorite) => (
+                  <FavoriteCard
+                    key={favorite.id}
+                    favorite={favorite}
+                    onRecalculate={openFavorite}
+                    onDelete={(value) => {
+                      void removeFavorite(value);
+                    }}
+                    disabled={busy || conflict}
+                  />
+                ))
+              ) : (
+                <Empty className="income-favorites-empty">
+                  <EmptyHeader>
+                    <EmptyTitle>还没有收藏</EmptyTitle>
+                    <EmptyDescription>完成一笔购买计算后，可以主动保存结果，之后再回来查看。</EmptyDescription>
+                  </EmptyHeader>
+                  <Button type="button" onClick={() => (profile ? startPurchase() : setView("setup"))}>
+                    {profile ? "算一笔购买" : "先填写收入资料"}
+                  </Button>
+                </Empty>
+              )}
             </section>
           ) : view === "dashboard" && profile && calculation ? (
             <>
-              {!savedProfile ? <Alert className="income-unsaved-warning" role="status">未保存，本次仅在当前页面临时使用；重新载入后可能无法恢复。</Alert> : null}
-              {conflict ? <Alert className="income-storage-warning" role="alert">
-                <p>{notice ?? "另一个页面已经保存了更新；当前编辑仍保留。"}</p>
-                <Button variant="secondary" type="button" onClick={reloadChangedData} disabled={busy}>重新载入最新资料</Button>
-              </Alert> : null}
+              {!savedProfile ? (
+                <Alert className="income-unsaved-warning" role="status">
+                  未保存，本次仅在当前页面临时使用；重新载入后可能无法恢复。
+                </Alert>
+              ) : null}
+              {conflict ? (
+                <Alert className="income-storage-warning" role="alert">
+                  <p>{notice ?? "另一个页面已经保存了更新；当前编辑仍保留。"}</p>
+                  <Button variant="secondary" type="button" onClick={reloadChangedData} disabled={busy}>
+                    重新载入最新资料
+                  </Button>
+                </Alert>
+              ) : null}
 
               <IncomeDashboard
                 profile={profile}
@@ -683,7 +802,11 @@ export function IncomeApp() {
                 onSettings={openSettings}
                 onPurchase={() => startPurchase()}
               />
-              {notice ? <p className="income-notice" role="status">{notice}</p> : null}
+              {notice ? (
+                <p className="income-notice" role="status">
+                  {notice}
+                </p>
+              ) : null}
 
               <details className="income-settings" ref={settingsRef}>
                 <summary ref={settingsHeadingRef}>调整收入与作息</summary>
@@ -708,42 +831,63 @@ export function IncomeApp() {
                   <p>备份包含已保存的收入资料、收藏和讨论记录。还没完成的讨论不会写入。</p>
                   <div className="income-form-actions">
                     {backupControls}
-                    <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空本地资料</Button>
+                    <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>
+                      清空本地资料
+                    </Button>
                   </div>
                 </section>
               </details>
             </>
           ) : null}
 
-          {notice && view !== "dashboard" ? <p className="income-notice" role="status">{notice}</p> : null}
-          {conflict && view !== "dashboard" ? <Alert className="income-storage-warning" role="alert">
-            <p>另一个页面保存了更新；当前输入仍保留。重新载入会放弃未保存编辑。</p>
-            <Button variant="secondary" type="button" onClick={reloadChangedData} disabled={busy}>重新载入最新资料</Button>
-          </Alert> : null}
+          {notice && view !== "dashboard" ? (
+            <p className="income-notice" role="status">
+              {notice}
+            </p>
+          ) : null}
+          {conflict && view !== "dashboard" ? (
+            <Alert className="income-storage-warning" role="alert">
+              <p>另一个页面保存了更新；当前输入仍保留。重新载入会放弃未保存编辑。</p>
+              <Button variant="secondary" type="button" onClick={reloadChangedData} disabled={busy}>
+                重新载入最新资料
+              </Button>
+            </Alert>
+          ) : null}
 
-          {view === "favorites" ? <div className="income-backup-footer">
-            {backupControls}
-          </div> : null}
+          {view === "favorites" ? <div className="income-backup-footer">{backupControls}</div> : null}
           <footer className="footer">
             <p>按当前设置估算，不代表工资单、实际到账或收入记录。</p>
-            <p>主动保存的收入资料、收藏和已完成的讨论只保存在此浏览器；清除浏览器数据可能丢失。导出、恢复或删除资料，请在收入资料页展开“调整收入与作息”中的“备份与删除”。讨论这笔购买只有在预览并确认后，才会把这一次的事实卡发给 DeepSeek。未完成的讨论刷新后可能丢失。</p>
+            <p>
+              主动保存的收入资料、收藏和已完成的讨论只保存在此浏览器；清除浏览器数据可能丢失。导出、恢复或删除资料，请在收入资料页展开“调整收入与作息”中的“备份与删除”。讨论这笔购买只有在预览并确认后，才会把这一次的事实卡发给
+              DeepSeek。未完成的讨论刷新后可能丢失。
+            </p>
           </footer>
         </main>
       )}
-      <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open) setPending(null); }}>
-        <AlertDialogContent onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const origin = confirmationOriginRef.current;
-          confirmationOriginRef.current = null;
-          if (origin?.isConnected) origin.focus();
-        }}>
+      <AlertDialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const origin = confirmationOriginRef.current;
+            confirmationOriginRef.current = null;
+            if (origin?.isConnected) origin.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{pending ? CONFIRM_COPY[pending.kind].title : ""}</AlertDialogTitle>
             <AlertDialogDescription>{pending ? CONFIRM_COPY[pending.kind].description : ""}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消，保留当前内容</AlertDialogCancel>
-            <AlertDialogAction variant={pending?.kind === "delete" || pending?.kind === "clear" ? "destructive" : "default"} onClick={confirmPending}>
+            <AlertDialogAction
+              variant={pending?.kind === "delete" || pending?.kind === "clear" ? "destructive" : "default"}
+              onClick={confirmPending}
+            >
               {pending ? CONFIRM_COPY[pending.kind].action : "继续"}
             </AlertDialogAction>
           </AlertDialogFooter>

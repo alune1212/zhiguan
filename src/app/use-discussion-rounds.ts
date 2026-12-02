@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import { personaTurnForRound, renderPreview, synthesisPayload, type CitedSpeech, type DiscussionRoundInput } from "../domain/discussion-payload";
+import {
+  personaTurnForRound,
+  renderPreview,
+  synthesisPayload,
+  type CitedSpeech,
+  type DiscussionRoundInput,
+} from "../domain/discussion-payload";
 import type { DiscussionRound, StoredSpeech, StoredSynthesis } from "../domain/discussion-store";
 import type { Persona } from "../domain/personas";
 import { checkSpeech, usableText } from "../domain/speech-check";
@@ -22,12 +28,21 @@ interface ConfirmedRound {
 }
 
 function citedSpeeches(speeches: readonly RoundSpeech[]): CitedSpeech[] {
-  return speeches.filter((speech) => speech.status === "done" && speech.usableText.trim()).map((speech) => ({
-    personaId: speech.personaId, name: speech.name, text: speech.usableText,
-  }));
+  return speeches
+    .filter((speech) => speech.status === "done" && speech.usableText.trim())
+    .map((speech) => ({
+      personaId: speech.personaId,
+      name: speech.name,
+      text: speech.usableText,
+    }));
 }
 
-async function generateSpeech(input: DiscussionRoundInput, persona: Persona, provider: ConfirmedProvider, signal: AbortSignal): Promise<StoredSpeech> {
+async function generateSpeech(
+  input: DiscussionRoundInput,
+  persona: Persona,
+  provider: ConfirmedProvider,
+  signal: AbortSignal,
+): Promise<StoredSpeech> {
   const turn = personaTurnForRound(input, persona);
   const result = await requestPersona(turn, provider, signal);
   const identity = { personaId: persona.id, name: persona.name };
@@ -40,13 +55,19 @@ async function generateSpeech(input: DiscussionRoundInput, persona: Persona, pro
 export function completedRound(view: RoundView | null): DiscussionRound {
   return {
     speeches: view?.speeches.filter((speech): speech is StoredSpeech => speech.status !== "waiting") ?? [],
-    synthesis: view?.synthesis?.status === "waiting" ? null : view?.synthesis ?? null,
+    synthesis: view?.synthesis?.status === "waiting" ? null : (view?.synthesis ?? null),
   };
 }
 
-export function useDiscussionRounds(fingerprint: string, providerHost: string | undefined, onProviderChanged: (status: ProviderStatus) => void) {
+export function useDiscussionRounds(
+  fingerprint: string,
+  providerHost: string | undefined,
+  onProviderChanged: (status: ProviderStatus) => void,
+) {
   const [rounds, setRounds] = useState<Partial<Record<RoundNumber, ConfirmedRound>>>({});
-  const [preview, setPreview] = useState<{ readonly fingerprint: string; readonly input: PreviewedInput; readonly text: string } | null>(null);
+  const [preview, setPreview] = useState<{ readonly fingerprint: string; readonly input: PreviewedInput; readonly text: string } | null>(
+    null,
+  );
   const active = useRef<{ controller: AbortController; restore: () => void } | null>(null);
   const first = rounds[1]?.fingerprint === fingerprint ? rounds[1] : null;
   const second = rounds[2]?.fingerprint === fingerprint ? rounds[2] : null;
@@ -93,16 +114,17 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
       },
     };
     const enabled = input.personas.filter((persona) => persona.enabled);
-    const show = (view: RoundView, settled = false) => setRounds((current) => {
-      const next = { ...current, [input.round]: { fingerprint, input, view } };
-      const prior = current[2]?.input.validatedSpeeches;
-      if (input.round === 1 && settled && prior && JSON.stringify(prior) !== JSON.stringify(citedSpeeches(view.speeches))) {
-        delete next[2];
-      }
-      return next;
-    });
+    const show = (view: RoundView, settled = false) =>
+      setRounds((current) => {
+        const next = { ...current, [input.round]: { fingerprint, input, view } };
+        const prior = current[2]?.input.validatedSpeeches;
+        if (input.round === 1 && settled && prior && JSON.stringify(prior) !== JSON.stringify(citedSpeeches(view.speeches))) {
+          delete next[2];
+        }
+        return next;
+      });
     const waiting: readonly RoundSpeech[] = retry
-      ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? { ...speech, status: "waiting" } : speech)
+      ? retry.view.speeches.map((speech) => (speech.personaId === retry.id ? { ...speech, status: "waiting" } : speech))
       : enabled.map((persona) => ({ personaId: persona.id, name: persona.name, status: "waiting", usableText: "", sentences: [] }));
     show({ speeches: waiting, synthesis: retry?.view.synthesis ?? null });
     const targets = retry ? enabled.filter((persona) => persona.id === retry.id) : enabled;
@@ -114,9 +136,7 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
       active.current = null;
       return false;
     }
-    const speeches = retry
-      ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? replies[0] : speech)
-      : replies;
+    const speeches = retry ? retry.view.speeches.map((speech) => (speech.personaId === retry.id ? replies[0] : speech)) : replies;
     if (retry && replies[0].status === "failed") {
       active.current = null;
       show({ speeches, synthesis: retry.view.synthesis }, true);
@@ -124,7 +144,14 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
     }
 
     const payload = synthesisPayload(input.card, input.category.trim(), input.reason.trim(), enabled, citedSpeeches(speeches));
-    const empty = { leaning: null, reasons: [], risks: [], changeConditions: [], disagreements: [], pushbackMissing: !payload.pushbackAvailable };
+    const empty = {
+      leaning: null,
+      reasons: [],
+      risks: [],
+      changeConditions: [],
+      disagreements: [],
+      pushbackMissing: !payload.pushbackAvailable,
+    };
     let synthesis: StoredSynthesis = { ...empty, status: "failed" };
     if (payload.speeches.length && !signal.aborted) {
       show({ speeches, synthesis: { ...empty, status: "waiting" } });

@@ -33,7 +33,9 @@ describe("discussion page markup", () => {
   });
 
   it("starts on the purchase discussion and keeps the decision choices in text", () => {
-    const html = renderToStaticMarkup(<DiscussionPage profile={{ ...defaultProfile(now), income: "10000", timeZone: "Asia/Shanghai" }} now={now} unsaved={false} />);
+    const html = renderToStaticMarkup(
+      <DiscussionPage profile={{ ...defaultProfile(now), income: "10000", timeZone: "Asia/Shanghai" }} now={now} unsaved={false} />,
+    );
     expect(html).toContain("讨论这笔购买");
     expect(html).toContain("现在买");
     expect(html).toContain("这次不买");
@@ -66,13 +68,23 @@ describe("discussion page markup", () => {
       reason: "旧的坏了",
       personas: defaultPersonas(),
       round1: {
-        speeches: [{ personaId: "family", name: "家人", status: "done", usableText: "先看余量", sentences: [{ text: "先看余量", numberMismatch: false, pressure: false, verdict: false }] }],
+        speeches: [
+          {
+            personaId: "family",
+            name: "家人",
+            status: "done",
+            usableText: "先看余量",
+            sentences: [{ text: "先看余量", numberMismatch: false, pressure: false, verdict: false }],
+          },
+        ],
         synthesis: null,
       },
       round2: null,
       decision: { code: "wait", rationale: "再看看" },
     };
-    const html = renderToStaticMarkup(<SavedDiscussionDetail record={record} onDecision={() => undefined} onRationale={() => undefined} onClose={() => undefined} />);
+    const html = renderToStaticMarkup(
+      <SavedDiscussionDetail record={record} onDecision={() => undefined} onRationale={() => undefined} onClose={() => undefined} />,
+    );
     expect(html).toContain("这条已保存的讨论");
     expect(html).toContain("旧的坏了");
     expect(html).toContain("先看余量");

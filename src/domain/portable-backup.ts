@@ -1,11 +1,24 @@
 import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
 import {
-  LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY, MAX_LOCAL_DATA_CODE_UNITS, decodeLocalBackup, prepareLocalData,
-  readLocalData, restoreInvalidLocalData, restoreLocalData, type LocalDataDocument, type LocalDataReadResult,
+  LOCAL_DATA_FORMAT,
+  LOCAL_DATA_STORAGE_KEY,
+  MAX_LOCAL_DATA_CODE_UNITS,
+  decodeLocalBackup,
+  prepareLocalData,
+  readLocalData,
+  restoreInvalidLocalData,
+  restoreLocalData,
+  type LocalDataDocument,
+  type LocalDataReadResult,
 } from "./local-data";
 import {
-  DISCUSSIONS_STORAGE_KEY, MAX_DISCUSSIONS_CODE_UNITS, isDiscussionsDocument, prepareDiscussions, readDiscussions,
-  type DiscussionsDocument, type DiscussionsReadResult,
+  DISCUSSIONS_STORAGE_KEY,
+  MAX_DISCUSSIONS_CODE_UNITS,
+  isDiscussionsDocument,
+  prepareDiscussions,
+  readDiscussions,
+  type DiscussionsDocument,
+  type DiscussionsReadResult,
 } from "./discussion-store";
 import { DISCUSSIONS_LOCK, LOCAL_DATA_LOCK, checkStorageBaseline, withStorageLock } from "./local-storage";
 
@@ -19,7 +32,12 @@ const MAX_BACKUP_FILE_BYTES = MAX_COMPACT_CODE_UNITS * 3 + (MAX_PRETTY_CODE_UNIT
 
 export type PortableBackup =
   | { readonly status: "valid"; readonly kind: "v1"; readonly document: LocalDataDocument }
-  | { readonly status: "valid"; readonly kind: "v2"; readonly document: LocalDataDocument; readonly discussions: DiscussionsDocument | null }
+  | {
+      readonly status: "valid";
+      readonly kind: "v2";
+      readonly document: LocalDataDocument;
+      readonly discussions: DiscussionsDocument | null;
+    }
   | { readonly status: "invalid"; readonly reason: "malformed" | "unsupported-version" };
 
 export function createPortableBackup(
@@ -65,8 +83,13 @@ export function parsePortableBackup(raw: string): PortableBackup {
   if (!hasExactKeys(value, ["format", "exported_at", "profile", "discussions"])) return { status: "invalid", reason: "malformed" };
   if (!isIsoTimestamp(value.exported_at)) return { status: "invalid", reason: "malformed" };
   const profile = decodeLocalBackup(value.profile);
-  if (profile.status !== "valid" || !fitsDocument(profile.document, MAX_LOCAL_DATA_CODE_UNITS)) return { status: "invalid", reason: "malformed" };
-  if (value.discussions !== null && (!isDiscussionsDocument(value.discussions) || !fitsDocument(value.discussions, MAX_DISCUSSIONS_CODE_UNITS))) return { status: "invalid", reason: "malformed" };
+  if (profile.status !== "valid" || !fitsDocument(profile.document, MAX_LOCAL_DATA_CODE_UNITS))
+    return { status: "invalid", reason: "malformed" };
+  if (
+    value.discussions !== null &&
+    (!isDiscussionsDocument(value.discussions) || !fitsDocument(value.discussions, MAX_DISCUSSIONS_CODE_UNITS))
+  )
+    return { status: "invalid", reason: "malformed" };
   return { status: "valid", kind: "v2", document: profile.document, discussions: value.discussions };
 }
 
@@ -94,17 +117,19 @@ function withCurrentDocuments<const T extends { readonly status: string }>(
     return { status: "unavailable", reason: "storage-unavailable" } as const;
   }
   // 两类写入者仍使用各自原有的锁，跨文档操作统一先锁收入、再锁讨论。
-  return withStorageLock(LOCAL_DATA_LOCK, () => withStorageLock(DISCUSSIONS_LOCK, () => {
-    const currentIncome = readLocalData();
-    const incomeFailure = checkStorageBaseline(currentIncome, observedBaseline(income));
-    if (incomeFailure) return incomeFailure;
-    const currentDiscussions = readDiscussions();
-    const discussionFailure = checkStorageBaseline(currentDiscussions, observedBaseline(discussions));
-    if (discussionFailure) return discussionFailure;
-    const discussionsRaw = currentDiscussions.status === "ready" || currentDiscussions.status === "invalid"
-      ? currentDiscussions.raw : null;
-    return operation(currentIncome.raw, discussionsRaw);
-  }));
+  return withStorageLock(LOCAL_DATA_LOCK, () =>
+    withStorageLock(DISCUSSIONS_LOCK, () => {
+      const currentIncome = readLocalData();
+      const incomeFailure = checkStorageBaseline(currentIncome, observedBaseline(income));
+      if (incomeFailure) return incomeFailure;
+      const currentDiscussions = readDiscussions();
+      const discussionFailure = checkStorageBaseline(currentDiscussions, observedBaseline(discussions));
+      if (discussionFailure) return discussionFailure;
+      const discussionsRaw =
+        currentDiscussions.status === "ready" || currentDiscussions.status === "invalid" ? currentDiscussions.raw : null;
+      return operation(currentIncome.raw, discussionsRaw);
+    }),
+  );
 }
 
 interface StorageChange {
@@ -155,19 +180,25 @@ export async function restorePortableBackup(
     if (nextIncome.status !== "prepared") return nextIncome;
     const nextDiscussions = backup.discussions && prepareDiscussions(backup.discussions);
     if (nextDiscussions && nextDiscussions.status !== "prepared") return nextDiscussions;
-    return replaceBoth(
-      { key: LOCAL_DATA_STORAGE_KEY, before: incomeRaw, after: nextIncome.raw },
-      { key: DISCUSSIONS_STORAGE_KEY, before: discussionsRaw, after: nextDiscussions?.raw ?? null },
-    ) ?? { ...nextIncome, status: "saved" as const };
+    return (
+      replaceBoth(
+        { key: LOCAL_DATA_STORAGE_KEY, before: incomeRaw, after: nextIncome.raw },
+        { key: DISCUSSIONS_STORAGE_KEY, before: discussionsRaw, after: nextDiscussions?.raw ?? null },
+      ) ?? { ...nextIncome, status: "saved" as const }
+    );
   });
 }
 
 export async function clearAllLocalData(income: LocalDataReadResult, discussions: DiscussionsReadResult) {
-  return withCurrentDocuments(income, discussions, (incomeRaw, discussionsRaw) =>
-    replaceBoth(
-      { key: LOCAL_DATA_STORAGE_KEY, before: incomeRaw, after: null },
-      { key: DISCUSSIONS_STORAGE_KEY, before: discussionsRaw, after: null },
-    ) ?? { status: "cleared" as const });
+  return withCurrentDocuments(
+    income,
+    discussions,
+    (incomeRaw, discussionsRaw) =>
+      replaceBoth(
+        { key: LOCAL_DATA_STORAGE_KEY, before: incomeRaw, after: null },
+        { key: DISCUSSIONS_STORAGE_KEY, before: discussionsRaw, after: null },
+      ) ?? { status: "cleared" as const },
+  );
 }
 
 function backupFromCurrentStorage() {

@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -9,7 +18,13 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CATEGORY_MAX, CATEGORY_SUGGESTIONS, holdingSuggestionFor, REASON_MAX } from "../domain/categories";
 import { parseAmount } from "../domain/calculation";
 import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate } from "../domain/discussion-autosave";
-import { discussionFingerprint, discussionIsComplete, previewProblems, visibleDecision, type BoundDecision } from "../domain/discussion-payload";
+import {
+  discussionFingerprint,
+  discussionIsComplete,
+  previewProblems,
+  visibleDecision,
+  type BoundDecision,
+} from "../domain/discussion-payload";
 import { isChangeCondition, leaningWording } from "../domain/model-output";
 import {
   clearDiscussions,
@@ -27,7 +42,14 @@ import {
 } from "../domain/discussion-store";
 import { buildFactCard, factCardForModel, FACT_FIELDS, type FactCard, type FactEvidence } from "../domain/fact-card";
 import { calculateIncome, type IncomeProfile } from "../domain/income";
-import { defaultPersonas, PERSONA_MAX_ENABLED, PERSONA_MAX_TOTAL, PERSONA_MIN_ENABLED, personaProblems, type Persona } from "../domain/personas";
+import {
+  defaultPersonas,
+  PERSONA_MAX_ENABLED,
+  PERSONA_MAX_TOTAL,
+  PERSONA_MIN_ENABLED,
+  personaProblems,
+  type Persona,
+} from "../domain/personas";
 import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
 import { isUsableSentence, sentenceNote, type SpeechSentence } from "../domain/speech-check";
 import { loadProvider, parsePurchaseSentence, type ProviderStatus } from "./discussion-client";
@@ -101,7 +123,13 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
             <div key={row.key}>
               <dt>{row.label}</dt>
               <dd>
-                {field.display === null ? "没有可展示的数字" : <strong>{field.display} {field.unit}</strong>}
+                {field.display === null ? (
+                  "没有可展示的数字"
+                ) : (
+                  <strong>
+                    {field.display} {field.unit}
+                  </strong>
+                )}
                 <span>证据：{EVIDENCE_LABEL[field.evidence]}</span>
                 <span>{field.display === null ? field.reason : field.formula}</span>
               </dd>
@@ -114,7 +142,15 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
   );
 }
 
-export function DiscussionPage({ profile, now, unsaved }: { readonly profile: IncomeProfile; readonly now: Date; readonly unsaved: boolean }) {
+export function DiscussionPage({
+  profile,
+  now,
+  unsaved,
+}: {
+  readonly profile: IncomeProfile;
+  readonly now: Date;
+  readonly unsaved: boolean;
+}) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [personas, setPersonas] = useState<Persona[]>(() => defaultPersonas());
   const [provider, setProvider] = useState<ProviderStatus | null>();
@@ -130,23 +166,28 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const savedSnapshotRef = useRef("");
   const revisionRef = useRef<string | null>(null);
   const writeQueue = useRef(createWriteQueue());
-  const leaveFlushRef = useRef(createDiscussionLeaveFlush({
-    set: (callback, delayMs) => window.setTimeout(callback, delayMs),
-    clear: (handle) => window.clearTimeout(handle),
-  }));
+  const leaveFlushRef = useRef(
+    createDiscussionLeaveFlush({
+      set: (callback, delayMs) => window.setTimeout(callback, delayMs),
+      clear: (handle) => window.clearTimeout(handle),
+    }),
+  );
   const speechHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const stored = readDiscussions();
     setLibrary(stored);
-    if (stored.status === "ready" && stored.document.personas.length > 0) setPersonas(stored.document.personas.map((persona) => ({ ...persona })));
+    if (stored.status === "ready" && stored.document.personas.length > 0)
+      setPersonas(stored.document.personas.map((persona) => ({ ...persona })));
     const controller = new AbortController();
-    void loadProvider(controller.signal).then((status) => {
-      if (controller.signal.aborted) return;
-      setProvider(status);
-    }).catch(() => {
-      if (!controller.signal.aborted) setProvider(null);
-    });
+    void loadProvider(controller.signal)
+      .then((status) => {
+        if (controller.signal.aborted) return;
+        setProvider(status);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProvider(null);
+      });
     const cancelParse = () => parsing.current?.abort();
     window.addEventListener("pagehide", cancelParse);
     return () => {
@@ -163,26 +204,52 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const priceReady = draft.pricePending === null && parseAmount(draft.price, false).ok;
   const categoryPending = draft.categoryPending !== null && draft.category === draft.categoryPending;
   const suggestion = categoryPending ? null : holdingSuggestionFor(draft.category);
-  const frequency = useMemo(() => draft.frequencyPeriod && draft.frequencyCount.trim()
-    ? { period: draft.frequencyPeriod, count: draft.frequencyCount, evidence: draft.frequencyApproximate ? "estimated" as const : "user-confirmed" as const }
-    : null, [draft.frequencyPeriod, draft.frequencyCount, draft.frequencyApproximate]);
+  const frequency = useMemo(
+    () =>
+      draft.frequencyPeriod && draft.frequencyCount.trim()
+        ? {
+            period: draft.frequencyPeriod,
+            count: draft.frequencyCount,
+            evidence: draft.frequencyApproximate ? ("estimated" as const) : ("user-confirmed" as const),
+          }
+        : null,
+    [draft.frequencyPeriod, draft.frequencyCount, draft.frequencyApproximate],
+  );
   const nowRef = useRef(now);
   nowRef.current = now;
   const calendarStamp = useMemo(() => {
     const income = calculateIncome(profile, now);
     return `${income.status}|${income.comparisonMonth ?? ""}|${income.totalWorkSeconds ?? ""}|${income.plannedWorkDayCount ?? ""}`;
   }, [now, profile]);
-  const fact = useMemo(() => priceReady ? buildFactCard({
-    profile,
-    now: nowRef.current,
-    price: draft.price,
-    priceEvidence: draft.priceApproximate ? "estimated" : "user-confirmed",
-    frequency,
-    holdingDays: draft.holdingConfirmed ? { days: draft.holdingDays, evidence: draft.holdingApproximate ? "estimated" : "user-confirmed" } : null,
-    fixedExpenses: draft.fixedExpenses.trim() ? { amount: draft.fixedExpenses, evidence: draft.fixedApproximate ? "estimated" : "user-confirmed", complete: draft.fixedComplete } : null,
-    emergencyFund: draft.emergencyFund.trim() ? { amount: draft.emergencyFund, evidence: draft.emergencyApproximate ? "estimated" : "user-confirmed" } : null,
-    otherSavings: draft.otherSavings.trim() ? { amount: draft.otherSavings, evidence: draft.savingsApproximate ? "estimated" : "user-confirmed" } : null,
-  }) : { ok: false as const, reason: "invalid-price" as const }, [calendarStamp, draft, frequency, priceReady, profile]);
+  const fact = useMemo(
+    () =>
+      priceReady
+        ? buildFactCard({
+            profile,
+            now: nowRef.current,
+            price: draft.price,
+            priceEvidence: draft.priceApproximate ? "estimated" : "user-confirmed",
+            frequency,
+            holdingDays: draft.holdingConfirmed
+              ? { days: draft.holdingDays, evidence: draft.holdingApproximate ? "estimated" : "user-confirmed" }
+              : null,
+            fixedExpenses: draft.fixedExpenses.trim()
+              ? {
+                  amount: draft.fixedExpenses,
+                  evidence: draft.fixedApproximate ? "estimated" : "user-confirmed",
+                  complete: draft.fixedComplete,
+                }
+              : null,
+            emergencyFund: draft.emergencyFund.trim()
+              ? { amount: draft.emergencyFund, evidence: draft.emergencyApproximate ? "estimated" : "user-confirmed" }
+              : null,
+            otherSavings: draft.otherSavings.trim()
+              ? { amount: draft.otherSavings, evidence: draft.savingsApproximate ? "estimated" : "user-confirmed" }
+              : null,
+          })
+        : { ok: false as const, reason: "invalid-price" as const },
+    [calendarStamp, draft, frequency, priceReady, profile],
+  );
 
   const fingerprint = discussionFingerprint({
     calendarStamp,
@@ -203,10 +270,14 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     savings: draft.otherSavings.trim() ? [draft.otherSavings, draft.savingsApproximate] : null,
     personas,
   });
-  const { round1, round2, previewText, openPreview, cancelPreview, confirmPreview, retryPersona } = useDiscussionRounds(fingerprint, provider?.host, (next) => {
-    setProvider(next);
-    setNotice(`讨论服务主机已变更为 ${next.host}。请重新预览并确认后再发送。`);
-  });
+  const { round1, round2, previewText, openPreview, cancelPreview, confirmPreview, retryPersona } = useDiscussionRounds(
+    fingerprint,
+    provider?.host,
+    (next) => {
+      setProvider(next);
+      setNotice(`讨论服务主机已变更为 ${next.host}。请重新预览并确认后再发送。`);
+    },
+  );
   const { decision, rationale } = visibleDecision(boundDecision, fingerprint);
 
   useEffect(() => {
@@ -214,7 +285,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     leaveFlushRef.current.forget();
     completedAtRef.current = null;
     savedSnapshotRef.current = "";
-    setBoundDecision((current) => current.fingerprint === fingerprint ? current : { fingerprint, decision: "", rationale: "" });
+    setBoundDecision((current) => (current.fingerprint === fingerprint ? current : { fingerprint, decision: "", rationale: "" }));
   }, [fingerprint]);
 
   const card = fact.ok ? fact.card : null;
@@ -231,14 +302,21 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const personaFailed = rounds.some((round) => round?.speeches.some((speech) => speech.status === "failed"));
   const synthesisFailed = rounds.some((round) => round?.synthesis?.status === "failed");
   const synthesisShown = rounds.some((round) => round?.synthesis?.status === "done");
-  const roundBusy = rounds.some((round) => round?.synthesis?.status === "waiting" || round?.speeches.some((speech) => speech.status === "waiting"));
-  const complete = provider !== undefined && !roundBusy && card !== null && problems.length === 0 && discussionIsComplete({
-    synthesisShown,
-    serviceAvailable,
-    personaFailed,
-    synthesisFailed,
-    hasDecision: decision !== "",
-  });
+  const roundBusy = rounds.some(
+    (round) => round?.synthesis?.status === "waiting" || round?.speeches.some((speech) => speech.status === "waiting"),
+  );
+  const complete =
+    provider !== undefined &&
+    !roundBusy &&
+    card !== null &&
+    problems.length === 0 &&
+    discussionIsComplete({
+      synthesisShown,
+      serviceAvailable,
+      personaFailed,
+      synthesisFailed,
+      hasDecision: decision !== "",
+    });
   const saveSnapshot = JSON.stringify({ fingerprint, round1, round2, decision, rationale, complete });
 
   useEffect(() => {
@@ -289,7 +367,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const updateDraft = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
 
   const updatePersona = (id: string, patch: Partial<Persona>) => {
-    setPersonas((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+    setPersonas((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
 
   const applyParse = async () => {
@@ -352,7 +430,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     });
   };
 
-  const openRecord = library.status === "ready" ? library.document.records.find((item) => item.id === openRecordId) ?? null : null;
+  const openRecord = library.status === "ready" ? (library.document.records.find((item) => item.id === openRecordId) ?? null) : null;
 
   const updateOpenDecision = (record: DiscussionRecord, code: PurchaseDecisionCode, nextRationale: string) => {
     if ([...nextRationale].length > MAX_RATIONALE) {
@@ -361,7 +439,10 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     }
     void writeQueue.current.enqueue(async () => {
       if (gateRef.current.isDeleted(record.id)) return;
-      const result = await upsertDiscussion(withUpdatedDecision(record, { code, rationale: nextRationale }, new Date().toISOString()), revisionRef.current);
+      const result = await upsertDiscussion(
+        withUpdatedDecision(record, { code, rationale: nextRationale }, new Date().toISOString()),
+        revisionRef.current,
+      );
       if (result.status === "saved") {
         revisionRef.current = result.document.revision;
         setLibrary({ status: "ready", document: result.document, raw: result.raw });
@@ -377,9 +458,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     leaveFlushRef.current.forget();
     const stored = library;
     void writeQueue.current.enqueue(async () => {
-      const result = stored.status === "invalid"
-        ? await clearInvalidDiscussions(stored.raw)
-        : await clearDiscussions(revisionRef.current);
+      const result = stored.status === "invalid" ? await clearInvalidDiscussions(stored.raw) : await clearDiscussions(revisionRef.current);
       if (result.status === "cleared") {
         revisionRef.current = null;
         setLibrary({ status: "empty" });
@@ -395,24 +474,44 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
   return (
     <div className="discussion-page">
-      {unsaved ? <p className="income-unsaved-warning" role="status">收入资料还没写进浏览器，这次只在当前页面临时使用。</p> : null}
+      {unsaved ? (
+        <p className="income-unsaved-warning" role="status">
+          收入资料还没写进浏览器，这次只在当前页面临时使用。
+        </p>
+      ) : null}
       <section className="intro" aria-labelledby="discussion-heading">
         <p className="eyebrow">购买决策讨论</p>
-        <h1 id="discussion-heading" tabIndex={-1}>讨论这笔购买</h1>
+        <h1 id="discussion-heading" tabIndex={-1}>
+          讨论这笔购买
+        </h1>
         <p>写下价格、类别和为什么想买。事实卡先在本地算好；人物讨论要等你看完即将发送的全文并确认。买不买仍然由你选择。</p>
-        <p>还没完成的讨论不会自动保存，刷新后可能丢失，人物设定的改动也一样。完成后会留在此浏览器，可以再打开、更正决定、删除单条或全部清除。全部清除会把人物恢复成最初的设置。</p>
+        <p>
+          还没完成的讨论不会自动保存，刷新后可能丢失，人物设定的改动也一样。完成后会留在此浏览器，可以再打开、更正决定、删除单条或全部清除。全部清除会把人物恢复成最初的设置。
+        </p>
       </section>
 
       <section className="card" aria-labelledby="parse-heading">
         <h2 id="parse-heading">用一句话说明</h2>
         <p>可以跳过。识别会把这一句话发给 DeepSeek（{provider?.host ?? "api.deepseek.com"}）。不会发送收入资料，也不会生成购买建议。</p>
         <label htmlFor="purchase-sentence">想买什么、多少钱、什么类别</label>
-        <Textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => {
-          parsing.current?.abort();
-          setParseNotice(null);
-          updateDraft({ sentence: event.currentTarget.value });
-        }} />
-        <Button type="button" variant="secondary" onClick={() => void applyParse()} disabled={draft.sentence.trim().length === 0 || !serviceAvailable}>识别价格和类别</Button>
+        <Textarea
+          id="purchase-sentence"
+          rows={3}
+          value={draft.sentence}
+          onChange={(event) => {
+            parsing.current?.abort();
+            setParseNotice(null);
+            updateDraft({ sentence: event.currentTarget.value });
+          }}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void applyParse()}
+          disabled={draft.sentence.trim().length === 0 || !serviceAvailable}
+        >
+          识别价格和类别
+        </Button>
         {parseNotice ? <p role="status">{parseNotice}</p> : null}
       </section>
 
@@ -420,69 +519,211 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="purchase-input-heading">这笔购买</h2>
         <div className="field">
           <label htmlFor="purchase-price">购买价格（元）</label>
-          <Input id="purchase-price" inputMode="decimal" autoComplete="off" value={draft.price} onChange={(event) => {
-            const price = event.currentTarget.value;
-            updateDraft({ price, pricePending: draft.pricePending !== null && price !== draft.pricePending ? null : draft.pricePending });
-          }} />
-          <label className="check-line"><Checkbox id="price-approximate" checked={draft.priceApproximate} onCheckedChange={(checked) => updateDraft({ priceApproximate: checked === true })} />这是大概数</label>
-          {draft.pricePending !== null ? <p>这是识别出的价格，确认前不进入事实卡。<Button type="button" onClick={() => updateDraft({ pricePending: null })}>确认价格</Button></p> : null}
+          <Input
+            id="purchase-price"
+            inputMode="decimal"
+            autoComplete="off"
+            value={draft.price}
+            onChange={(event) => {
+              const price = event.currentTarget.value;
+              updateDraft({ price, pricePending: draft.pricePending !== null && price !== draft.pricePending ? null : draft.pricePending });
+            }}
+          />
+          <label className="check-line">
+            <Checkbox
+              id="price-approximate"
+              checked={draft.priceApproximate}
+              onCheckedChange={(checked) => updateDraft({ priceApproximate: checked === true })}
+            />
+            这是大概数
+          </label>
+          {draft.pricePending !== null ? (
+            <p>
+              这是识别出的价格，确认前不进入事实卡。
+              <Button type="button" onClick={() => updateDraft({ pricePending: null })}>
+                确认价格
+              </Button>
+            </p>
+          ) : null}
         </div>
         <div className="field">
           <label htmlFor="purchase-category">类别</label>
-          <Input id="purchase-category" value={draft.category} aria-describedby="category-hint" onChange={(event) => {
-            const category = event.currentTarget.value;
-            updateDraft({ category, categoryPending: draft.categoryPending !== null && category !== draft.categoryPending ? null : draft.categoryPending });
-          }} />
-          <p id="category-hint">自由填写，最长 {CATEGORY_MAX} 字，当前 {[...draft.category].length} 字。超过 {CATEGORY_MAX} 字不能预览，页面不会截断。</p>
+          <Input
+            id="purchase-category"
+            value={draft.category}
+            aria-describedby="category-hint"
+            onChange={(event) => {
+              const category = event.currentTarget.value;
+              updateDraft({
+                category,
+                categoryPending: draft.categoryPending !== null && category !== draft.categoryPending ? null : draft.categoryPending,
+              });
+            }}
+          />
+          <p id="category-hint">
+            自由填写，最长 {CATEGORY_MAX} 字，当前 {[...draft.category].length} 字。超过 {CATEGORY_MAX} 字不能预览，页面不会截断。
+          </p>
           <div className="discussion-picks" role="group" aria-label="常用类别">
             {CATEGORY_SUGGESTIONS.map((item) => (
-              <Button key={item.label} type="button" variant="outline" onClick={() => updateDraft({ category: item.label, categoryPending: null })}>{item.label}</Button>
+              <Button
+                key={item.label}
+                type="button"
+                variant="outline"
+                onClick={() => updateDraft({ category: item.label, categoryPending: null })}
+              >
+                {item.label}
+              </Button>
             ))}
           </div>
-          {draft.categoryPending !== null ? <p>这是识别出的类别，确认前不能进入预览。<Button type="button" onClick={() => updateDraft({ categoryPending: null })}>确认类别</Button></p> : null}
-          {suggestion !== null ? <p>「{draft.category.trim()}」常见会持有 {suggestion} 天。这只是建议，确认后才参与计算，也不会提前进入事实卡。<Button type="button" variant="secondary" onClick={() => updateDraft({ holdingDays: String(suggestion), holdingConfirmed: true })}>确认按 {suggestion} 天计算</Button></p> : null}
+          {draft.categoryPending !== null ? (
+            <p>
+              这是识别出的类别，确认前不能进入预览。
+              <Button type="button" onClick={() => updateDraft({ categoryPending: null })}>
+                确认类别
+              </Button>
+            </p>
+          ) : null}
+          {suggestion !== null ? (
+            <p>
+              「{draft.category.trim()}」常见会持有 {suggestion} 天。这只是建议，确认后才参与计算，也不会提前进入事实卡。
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => updateDraft({ holdingDays: String(suggestion), holdingConfirmed: true })}
+              >
+                确认按 {suggestion} 天计算
+              </Button>
+            </p>
+          ) : null}
         </div>
         <div className="field">
           <label htmlFor="purchase-reason">为什么想买</label>
-          <Textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
-          <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 ${REASON_MAX} 字不能预览。` : `最长 ${REASON_MAX} 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
+          <Textarea
+            id="purchase-reason"
+            rows={4}
+            value={draft.reason}
+            aria-describedby="reason-hint"
+            onChange={(event) => updateDraft({ reason: event.currentTarget.value })}
+          />
+          <p id="reason-hint">
+            {draft.parsedItem
+              ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 ${REASON_MAX} 字不能预览。`
+              : `最长 ${REASON_MAX} 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}
+          </p>
         </div>
         <fieldset>
           <legend>使用频率（可选）</legend>
           <label htmlFor="frequency-period">按天还是按周</label>
-          <select id="frequency-period" value={draft.frequencyPeriod} onChange={(event) => updateDraft({ frequencyPeriod: event.currentTarget.value as Draft["frequencyPeriod"] })}>
+          <select
+            id="frequency-period"
+            value={draft.frequencyPeriod}
+            onChange={(event) => updateDraft({ frequencyPeriod: event.currentTarget.value as Draft["frequencyPeriod"] })}
+          >
             <option value="">先不填</option>
             <option value="day">每天</option>
             <option value="week">每周</option>
           </select>
           <label htmlFor="frequency-count">次数</label>
-          <Input id="frequency-count" inputMode="decimal" value={draft.frequencyCount} onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })} />
-          <label className="check-line"><Checkbox id="frequency-approximate" checked={draft.frequencyApproximate} onCheckedChange={(checked) => updateDraft({ frequencyApproximate: checked === true })} />次数是大概数</label>
+          <Input
+            id="frequency-count"
+            inputMode="decimal"
+            value={draft.frequencyCount}
+            onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })}
+          />
+          <label className="check-line">
+            <Checkbox
+              id="frequency-approximate"
+              checked={draft.frequencyApproximate}
+              onCheckedChange={(checked) => updateDraft({ frequencyApproximate: checked === true })}
+            />
+            次数是大概数
+          </label>
         </fieldset>
         <div className="field">
           <label htmlFor="holding-days">预计持有天数（可选）</label>
-          <Input id="holding-days" inputMode="numeric" value={draft.holdingDays} onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })} />
-          <Button type="button" variant="secondary" onClick={() => updateDraft({ holdingConfirmed: /^[1-9]\d{0,4}$/u.test(draft.holdingDays.trim()) })}>确认这个天数</Button>
-          <label className="check-line"><Checkbox id="holding-approximate" checked={draft.holdingApproximate} onCheckedChange={(checked) => updateDraft({ holdingApproximate: checked === true })} />天数是大概数</label>
+          <Input
+            id="holding-days"
+            inputMode="numeric"
+            value={draft.holdingDays}
+            onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => updateDraft({ holdingConfirmed: /^[1-9]\d{0,4}$/u.test(draft.holdingDays.trim()) })}
+          >
+            确认这个天数
+          </Button>
+          <label className="check-line">
+            <Checkbox
+              id="holding-approximate"
+              checked={draft.holdingApproximate}
+              onCheckedChange={(checked) => updateDraft({ holdingApproximate: checked === true })}
+            />
+            天数是大概数
+          </label>
           <p>{draft.holdingConfirmed ? "这个天数已确认，会参与日均成本。" : "未确认的天数和类别建议都不会参与计算。"}</p>
         </div>
         <fieldset>
           <legend>本月固定支出（可选）</legend>
           <label htmlFor="fixed-expenses">金额（元）</label>
-          <Input id="fixed-expenses" inputMode="decimal" value={draft.fixedExpenses} onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })} />
-          <label className="check-line"><Checkbox id="fixed-complete" checked={draft.fixedComplete} onCheckedChange={(checked) => updateDraft({ fixedComplete: checked === true })} />已经包含本月全部固定支出</label>
-          <label className="check-line"><Checkbox id="fixed-approximate" checked={draft.fixedApproximate} onCheckedChange={(checked) => updateDraft({ fixedApproximate: checked === true })} />支出是大概数</label>
+          <Input
+            id="fixed-expenses"
+            inputMode="decimal"
+            value={draft.fixedExpenses}
+            onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })}
+          />
+          <label className="check-line">
+            <Checkbox
+              id="fixed-complete"
+              checked={draft.fixedComplete}
+              onCheckedChange={(checked) => updateDraft({ fixedComplete: checked === true })}
+            />
+            已经包含本月全部固定支出
+          </label>
+          <label className="check-line">
+            <Checkbox
+              id="fixed-approximate"
+              checked={draft.fixedApproximate}
+              onCheckedChange={(checked) => updateDraft({ fixedApproximate: checked === true })}
+            />
+            支出是大概数
+          </label>
           <p>不填，或还没确认已经填全时，两项余量都是数据不足，不会显示成 0。</p>
         </fieldset>
         <div className="field">
           <label htmlFor="emergency-fund">应急金（可选，元）</label>
-          <Input id="emergency-fund" inputMode="decimal" value={draft.emergencyFund} onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })} />
-          <label className="check-line"><Checkbox id="emergency-approximate" checked={draft.emergencyApproximate} onCheckedChange={(checked) => updateDraft({ emergencyApproximate: checked === true })} />应急金是大概数</label>
+          <Input
+            id="emergency-fund"
+            inputMode="decimal"
+            value={draft.emergencyFund}
+            onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })}
+          />
+          <label className="check-line">
+            <Checkbox
+              id="emergency-approximate"
+              checked={draft.emergencyApproximate}
+              onCheckedChange={(checked) => updateDraft({ emergencyApproximate: checked === true })}
+            />
+            应急金是大概数
+          </label>
         </div>
         <div className="field">
           <label htmlFor="other-savings">其他存款（可选，元）</label>
-          <Input id="other-savings" inputMode="decimal" value={draft.otherSavings} onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })} />
-          <label className="check-line"><Checkbox id="savings-approximate" checked={draft.savingsApproximate} onCheckedChange={(checked) => updateDraft({ savingsApproximate: checked === true })} />其他存款是大概数</label>
+          <Input
+            id="other-savings"
+            inputMode="decimal"
+            value={draft.otherSavings}
+            onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })}
+          />
+          <label className="check-line">
+            <Checkbox
+              id="savings-approximate"
+              checked={draft.savingsApproximate}
+              onCheckedChange={(checked) => updateDraft({ savingsApproximate: checked === true })}
+            />
+            其他存款是大概数
+          </label>
           <p>应急金和其他存款分开填写。没填的那一项不会出现，也不会并进另一项。</p>
         </div>
       </section>
@@ -493,62 +734,145 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
       <section className="card" aria-labelledby="persona-heading">
         <h2 id="persona-heading">人物</h2>
-        <p>启用 {PERSONA_MIN_ENABLED} 到 {PERSONA_MAX_ENABLED} 位，其中至少一位反对这笔开销。出厂时上司关闭，「5 年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。</p>
-        {personaProblems(personas).map((problem) => <p key={problem} role="status">{problem}</p>)}
+        <p>
+          启用 {PERSONA_MIN_ENABLED} 到 {PERSONA_MAX_ENABLED} 位，其中至少一位反对这笔开销。出厂时上司关闭，「5
+          年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。
+        </p>
+        {personaProblems(personas).map((problem) => (
+          <p key={problem} role="status">
+            {problem}
+          </p>
+        ))}
         <div className="discussion-people">
           {personas.map((persona) => (
             <fieldset key={persona.id} className="persona-card">
               <legend>{persona.name || "未命名人物"}</legend>
-              {([
-                ["name", "姓名"],
-                ["relationship", "关系"],
-                ["personality", "性格"],
-                ["caresAbout", "在意什么"],
-                ["moneyAttitude", "对钱的态度"],
-              ] as const).map(([key, label]) => (
-                <label key={key} htmlFor={`${persona.id}-${key}`}>{label}
-                  <Input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })} />
+              {(
+                [
+                  ["name", "姓名"],
+                  ["relationship", "关系"],
+                  ["personality", "性格"],
+                  ["caresAbout", "在意什么"],
+                  ["moneyAttitude", "对钱的态度"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} htmlFor={`${persona.id}-${key}`}>
+                  {label}
+                  <Input
+                    id={`${persona.id}-${key}`}
+                    value={persona[key]}
+                    onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })}
+                  />
                 </label>
               ))}
-              <label htmlFor={`${persona.id}-stance`}>立场
-                <select id={`${persona.id}-stance`} value={persona.stance} onChange={(event) => updatePersona(persona.id, { stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" })}>
+              <label htmlFor={`${persona.id}-stance`}>
+                立场
+                <select
+                  id={`${persona.id}-stance`}
+                  value={persona.stance}
+                  onChange={(event) =>
+                    updatePersona(persona.id, { stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" })
+                  }
+                >
                   <option value="ordinary">普通</option>
                   <option value="pushback">反对</option>
                 </select>
               </label>
-              <label className="check-line"><Checkbox id={`${persona.id}-enabled`} checked={persona.enabled} onCheckedChange={(checked) => updatePersona(persona.id, { enabled: checked === true })} />启用</label>
-              <Button type="button" variant="ghost" disabled={personas.length <= 1} onClick={() => setPersonas((current) => current.filter((item) => item.id !== persona.id))}>移出这位</Button>
+              <label className="check-line">
+                <Checkbox
+                  id={`${persona.id}-enabled`}
+                  checked={persona.enabled}
+                  onCheckedChange={(checked) => updatePersona(persona.id, { enabled: checked === true })}
+                />
+                启用
+              </label>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={personas.length <= 1}
+                onClick={() => setPersonas((current) => current.filter((item) => item.id !== persona.id))}
+              >
+                移出这位
+              </Button>
             </fieldset>
           ))}
         </div>
-        <Button type="button" variant="secondary" disabled={personas.length >= PERSONA_MAX_TOTAL} onClick={() => setPersonas((current) => [...current, {
-          id: globalThis.crypto.randomUUID(),
-          name: "新人物",
-          relationship: "新人物",
-          personality: "只谈这笔购买",
-          caresAbout: "价格和使用假设",
-          moneyAttitude: "不评价人",
-          stance: "ordinary",
-          enabled: true,
-        }])}>新增人物</Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={personas.length >= PERSONA_MAX_TOTAL}
+          onClick={() =>
+            setPersonas((current) => [
+              ...current,
+              {
+                id: globalThis.crypto.randomUUID(),
+                name: "新人物",
+                relationship: "新人物",
+                personality: "只谈这笔购买",
+                caresAbout: "价格和使用假设",
+                moneyAttitude: "不评价人",
+                stance: "ordinary",
+                enabled: true,
+              },
+            ])
+          }
+        >
+          新增人物
+        </Button>
       </section>
 
       <section className="card" aria-labelledby="send-heading">
         <h2 id="send-heading">发送讨论</h2>
         {provider === undefined ? <p role="status">正在查看讨论服务。</p> : null}
-        {provider !== undefined && !serviceAvailable ? <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p> : null}
-        {problems.map((problem) => <p key={problem}>{problem}</p>)}
-        <Button type="button" disabled={!card || !serviceAvailable || problems.length > 0 || roundBusy} onClick={() => previewRound(1)}>预览第一轮全文</Button>
-        {round1 && !roundBusy ? <Button type="button" variant="secondary" disabled={!card || !serviceAvailable || problems.length > 0} onClick={() => previewRound(2)}>让他们回应彼此</Button> : null}
+        {provider !== undefined && !serviceAvailable ? (
+          <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p>
+        ) : null}
+        {problems.map((problem) => (
+          <p key={problem}>{problem}</p>
+        ))}
+        <Button type="button" disabled={!card || !serviceAvailable || problems.length > 0 || roundBusy} onClick={() => previewRound(1)}>
+          预览第一轮全文
+        </Button>
+        {round1 && !roundBusy ? (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!card || !serviceAvailable || problems.length > 0}
+            onClick={() => previewRound(2)}
+          >
+            让他们回应彼此
+          </Button>
+        ) : null}
       </section>
 
-      {round1 ? <RoundViewSection title="第一轮" round={round1} canRetry={serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(1, id)} headingRef={speechHeadingRef} /> : null}
-      {round2 ? <RoundViewSection title="第二轮" round={round2} canRetry={serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(2, id)} /> : null}
+      {round1 ? (
+        <RoundViewSection
+          title="第一轮"
+          round={round1}
+          canRetry={serviceAvailable && !roundBusy}
+          onRetry={(id) => void retryPersona(1, id)}
+          headingRef={speechHeadingRef}
+        />
+      ) : null}
+      {round2 ? (
+        <RoundViewSection
+          title="第二轮"
+          round={round2}
+          canRetry={serviceAvailable && !roundBusy}
+          onRetry={(id) => void retryPersona(2, id)}
+        />
+      ) : null}
 
       <section className="card" aria-labelledby="decision-title">
         <h2 id="decision-title">你的决定</h2>
         {synthesisShown ? <p>这是倾向，不是决定。</p> : <p>讨论没有替你勾选。你可以直接选择。</p>}
-        <RadioGroup className="decision-options" name="purchase-decision" value={decision} aria-labelledby="decision-title" onValueChange={(value) => setBoundDecision({ fingerprint, decision: value as PurchaseDecisionCode, rationale })}>
+        <RadioGroup
+          className="decision-options"
+          name="purchase-decision"
+          value={decision}
+          aria-labelledby="decision-title"
+          onValueChange={(value) => setBoundDecision({ fingerprint, decision: value as PurchaseDecisionCode, rationale })}
+        >
           {DECISION_OPTIONS.map((option) => (
             <label key={option.code} htmlFor={`discussion-decision-${option.code}`}>
               <RadioGroupItem id={`discussion-decision-${option.code}`} value={option.code} />
@@ -557,8 +881,16 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
           ))}
         </RadioGroup>
         <label htmlFor="decision-note">自己的依据（可选，只留在本地）</label>
-        <Textarea id="decision-note" rows={3} value={rationale} aria-describedby="decision-note-hint" onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })} />
-        <p id="decision-note-hint">当前 {[...rationale].length} 字，超过 {MAX_RATIONALE} 字不会写入。</p>
+        <Textarea
+          id="decision-note"
+          rows={3}
+          value={rationale}
+          aria-describedby="decision-note-hint"
+          onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })}
+        />
+        <p id="decision-note-hint">
+          当前 {[...rationale].length} 字，超过 {MAX_RATIONALE} 字不会写入。
+        </p>
       </section>
 
       <section className="card" aria-labelledby="saved-heading">
@@ -568,32 +900,74 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
           <ul className="saved-discussions">
             {library.document.records.map((item) => (
               <li key={item.id}>
-                <p>{item.category} · {item.factCard.purchasePrice.display ?? "价格未显示"} 元 · {item.decision ? DECISION_OPTIONS.find((option) => option.code === item.decision?.code)?.label : "还没有选择"}</p>
-                <Button type="button" variant="secondary" onClick={() => setOpenRecordId(item.id)} aria-expanded={openRecordId === item.id}>查看这条讨论</Button>
-                <Button type="button" variant="destructive" onClick={() => setConfirming({ kind: "delete", id: item.id })}>删除这条讨论</Button>
+                <p>
+                  {item.category} · {item.factCard.purchasePrice.display ?? "价格未显示"} 元 ·{" "}
+                  {item.decision ? DECISION_OPTIONS.find((option) => option.code === item.decision?.code)?.label : "还没有选择"}
+                </p>
+                <Button type="button" variant="secondary" onClick={() => setOpenRecordId(item.id)} aria-expanded={openRecordId === item.id}>
+                  查看这条讨论
+                </Button>
+                <Button type="button" variant="destructive" onClick={() => setConfirming({ kind: "delete", id: item.id })}>
+                  删除这条讨论
+                </Button>
               </li>
             ))}
           </ul>
-        ) : <p>还没有已保存的讨论。</p>}
-        {openRecord ? <SavedDiscussionDetail record={openRecord} onDecision={(code, typedRationale) => updateOpenDecision(openRecord, code, typedRationale)} onRationale={(value) => { if (openRecord.decision) updateOpenDecision(openRecord, openRecord.decision.code, value); }} onClose={() => setOpenRecordId(null)} /> : null}
-        <Button type="button" variant="destructive" disabled={library.status === "empty"} onClick={() => setConfirming({ kind: "clear" })}>全部清除已保存的讨论</Button>
+        ) : (
+          <p>还没有已保存的讨论。</p>
+        )}
+        {openRecord ? (
+          <SavedDiscussionDetail
+            record={openRecord}
+            onDecision={(code, typedRationale) => updateOpenDecision(openRecord, code, typedRationale)}
+            onRationale={(value) => {
+              if (openRecord.decision) updateOpenDecision(openRecord, openRecord.decision.code, value);
+            }}
+            onClose={() => setOpenRecordId(null)}
+          />
+        ) : null}
+        <Button type="button" variant="destructive" disabled={library.status === "empty"} onClick={() => setConfirming({ kind: "clear" })}>
+          全部清除已保存的讨论
+        </Button>
       </section>
-      {notice ? <p className="income-notice" role="status">{notice}</p> : null}
+      {notice ? (
+        <p className="income-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
 
-      <AlertDialog open={previewText !== null} onOpenChange={(open) => { if (!open) cancelPreview(); }}>
+      <AlertDialog
+        open={previewText !== null}
+        onOpenChange={(open) => {
+          if (!open) cancelPreview();
+        }}
+      >
         <AlertDialogContent className="discussion-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>确认发送这一轮？</AlertDialogTitle>
             <AlertDialogDescription>下面是即将发送的全文，可以选择复制。不确认就不会发送。</AlertDialogDescription>
           </AlertDialogHeader>
-          <pre className="discussion-preview" tabIndex={0}>{previewText}</pre>
+          <pre className="discussion-preview" tabIndex={0}>
+            {previewText}
+          </pre>
           <AlertDialogFooter>
             <AlertDialogCancel>先不发送</AlertDialogCancel>
-            <AlertDialogAction onClick={async () => { if (await confirmPreview()) speechHeadingRef.current?.focus(); }}>确认发送</AlertDialogAction>
+            <AlertDialogAction
+              onClick={async () => {
+                if (await confirmPreview()) speechHeadingRef.current?.focus();
+              }}
+            >
+              确认发送
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={confirming !== null} onOpenChange={(open) => { if (!open) setConfirming(null); }}>
+      <AlertDialog
+        open={confirming !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirming(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirming?.kind === "clear" ? "清除全部已保存的讨论？" : "删除这条讨论？"}</AlertDialogTitle>
@@ -601,12 +975,17 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => {
-              const action = confirming;
-              setConfirming(null);
-              if (action?.kind === "clear") void clearSaved();
-              else if (action?.id) void removeSaved(action.id);
-            }}>确认删除</AlertDialogAction>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const action = confirming;
+                setConfirming(null);
+                if (action?.kind === "clear") void clearSaved();
+                else if (action?.id) void removeSaved(action.id);
+              }}
+            >
+              确认删除
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -614,7 +993,12 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   );
 }
 
-export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose }: {
+export function SavedDiscussionDetail({
+  record,
+  onDecision,
+  onRationale,
+  onClose,
+}: {
   readonly record: DiscussionRecord;
   readonly onDecision: (code: PurchaseDecisionCode, rationale: string) => void;
   readonly onRationale: (value: string) => void;
@@ -624,8 +1008,12 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
   const onRationaleRef = useRef(onRationale);
   onRationaleRef.current = onRationale;
   const [rationaleDraft, setRationaleDraft] = useState(record.decision?.rationale ?? "");
-  useEffect(() => { detailRef.current?.focus(); }, [record.id]);
-  useEffect(() => { setRationaleDraft(record.decision?.rationale ?? ""); }, [record.id]);
+  useEffect(() => {
+    detailRef.current?.focus();
+  }, [record.id]);
+  useEffect(() => {
+    setRationaleDraft(record.decision?.rationale ?? "");
+  }, [record.id]);
   useEffect(() => {
     if (!record.decision || rationaleDraft === record.decision.rationale || [...rationaleDraft].length > MAX_RATIONALE) return;
     const handle = window.setTimeout(() => onRationaleRef.current(rationaleDraft), 400);
@@ -633,13 +1021,23 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
   }, [rationaleDraft, record.decision, record.id]);
   return (
     <div className="saved-detail">
-      <h3 id="saved-detail-heading" tabIndex={-1} ref={detailRef}>这条已保存的讨论</h3>
-      <p>{record.category}。理由：{record.reason}</p>
+      <h3 id="saved-detail-heading" tabIndex={-1} ref={detailRef}>
+        这条已保存的讨论
+      </h3>
+      <p>
+        {record.category}。理由：{record.reason}
+      </p>
       <FactCardView card={record.factCard} headingId="saved-fact-card-heading" />
       <RoundViewSection title="保存的第一轮" round={record.round1} canRetry={false} onRetry={() => undefined} />
       {record.round2 ? <RoundViewSection title="保存的第二轮" round={record.round2} canRetry={false} onRetry={() => undefined} /> : null}
       <p>这是当时保存的内容。改决定会更新这一条，不会另存一条。</p>
-      <RadioGroup className="decision-options" name="saved-decision" value={record.decision?.code ?? ""} aria-labelledby="saved-detail-heading" onValueChange={(value) => onDecision(value as PurchaseDecisionCode, rationaleDraft)}>
+      <RadioGroup
+        className="decision-options"
+        name="saved-decision"
+        value={record.decision?.code ?? ""}
+        aria-labelledby="saved-detail-heading"
+        onValueChange={(value) => onDecision(value as PurchaseDecisionCode, rationaleDraft)}
+      >
         {DECISION_OPTIONS.map((option) => (
           <label key={option.code} htmlFor={`saved-decision-${option.code}`}>
             <RadioGroupItem id={`saved-decision-${option.code}`} value={option.code} />
@@ -648,13 +1046,31 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
         ))}
       </RadioGroup>
       <label htmlFor="saved-decision-note">自己的依据</label>
-      <Textarea id="saved-decision-note" rows={3} value={rationaleDraft} disabled={record.decision === null} onChange={(event) => setRationaleDraft(event.currentTarget.value)} onBlur={() => { if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= MAX_RATIONALE) onRationale(rationaleDraft); }} />
-      <Button type="button" variant="ghost" onClick={onClose}>收起这条讨论</Button>
+      <Textarea
+        id="saved-decision-note"
+        rows={3}
+        value={rationaleDraft}
+        disabled={record.decision === null}
+        onChange={(event) => setRationaleDraft(event.currentTarget.value)}
+        onBlur={() => {
+          if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= MAX_RATIONALE)
+            onRationale(rationaleDraft);
+        }}
+      />
+      <Button type="button" variant="ghost" onClick={onClose}>
+        收起这条讨论
+      </Button>
     </div>
   );
 }
 
-function RoundViewSection({ title, round, canRetry, onRetry, headingRef }: {
+function RoundViewSection({
+  title,
+  round,
+  canRetry,
+  onRetry,
+  headingRef,
+}: {
   readonly title: string;
   readonly round: RoundView;
   readonly canRetry: boolean;
@@ -664,22 +1080,33 @@ function RoundViewSection({ title, round, canRetry, onRetry, headingRef }: {
   const leaning = round.synthesis?.leaning ? leaningWording(round.synthesis.leaning) : null;
   return (
     <section className="card" aria-labelledby={`${title}-heading`}>
-      <h2 id={`${title}-heading`} tabIndex={-1} ref={headingRef}>{title}</h2>
+      <h2 id={`${title}-heading`} tabIndex={-1} ref={headingRef}>
+        {title}
+      </h2>
       {round.speeches.map((speech) => (
         <article key={speech.personaId} aria-labelledby={`${title}-${speech.personaId}-speech`}>
           <h3 id={`${title}-${speech.personaId}-speech`}>{speech.name}</h3>
           <p role="status">{speech.status === "waiting" ? "正在生成" : speech.status === "failed" ? "这次没生成" : "已生成"}</p>
           {speech.sentences.map((sentence, index) => (
-            <p key={`${sentence.text}-${index}`}>{sentence.text}{sentenceNote(sentence) ? <span className="speech-note"> {sentenceNote(sentence)}</span> : null}</p>
+            <p key={`${sentence.text}-${index}`}>
+              {sentence.text}
+              {sentenceNote(sentence) ? <span className="speech-note"> {sentenceNote(sentence)}</span> : null}
+            </p>
           ))}
-          {speech.status === "failed" ? <Button type="button" variant="secondary" disabled={!canRetry} onClick={() => onRetry(speech.personaId)}>重试这一位</Button> : null}
+          {speech.status === "failed" ? (
+            <Button type="button" variant="secondary" disabled={!canRetry} onClick={() => onRetry(speech.personaId)}>
+              重试这一位
+            </Button>
+          ) : null}
         </article>
       ))}
       {round.synthesis ? (
         <div>
           <h3>综合</h3>
           {round.synthesis.status === "waiting" ? <p role="status">正在生成综合。</p> : null}
-          {round.synthesis.status === "failed" ? <p role="status">综合这次没生成。前面的发言还在，你仍然可以做决定。不会自动重试。</p> : null}
+          {round.synthesis.status === "failed" ? (
+            <p role="status">综合这次没生成。前面的发言还在，你仍然可以做决定。不会自动重试。</p>
+          ) : null}
           {leaning ? <p>倾向：{leaning}</p> : null}
           <p>这是倾向，不是决定。</p>
           {round.synthesis.pushbackMissing ? <p>反对意见这次没有可用文本。</p> : null}
@@ -700,11 +1127,17 @@ function SentenceGroup({ label, sentences }: { readonly label: string; readonly 
       <h4>{label}</h4>
       {sentences.map((sentence, index) => {
         const note = sentenceNote(sentence);
-        const condition = label === "改变条件" && isUsableSentence(sentence) && !isChangeCondition(sentence.text)
-          ? "这句没有同时写出「如果」和「就买」「就等」「就先不买」或「就换条件」，不参与后续讨论"
-          : null;
+        const condition =
+          label === "改变条件" && isUsableSentence(sentence) && !isChangeCondition(sentence.text)
+            ? "这句没有同时写出「如果」和「就买」「就等」「就先不买」或「就换条件」，不参与后续讨论"
+            : null;
         const combined = [note, condition].filter(Boolean).join("。");
-        return <p key={`${label}-${index}`}>{sentence.text}{combined ? <span className="speech-note"> {combined}</span> : null}</p>;
+        return (
+          <p key={`${label}-${index}`}>
+            {sentence.text}
+            {combined ? <span className="speech-note"> {combined}</span> : null}
+          </p>
+        );
       })}
     </div>
   );

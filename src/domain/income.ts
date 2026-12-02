@@ -1,11 +1,5 @@
 import { isIsoTimestamp, isRecord } from "./json-values";
-import {
-  exactValueFromRatio,
-  parseAmount,
-  type CalendarWorkTimeInput,
-  type ExactValue,
-  type InputErrorCode,
-} from "./calculation";
+import { exactValueFromRatio, parseAmount, type CalendarWorkTimeInput, type ExactValue, type InputErrorCode } from "./calculation";
 
 import {
   isValidTimeZone,
@@ -30,7 +24,19 @@ export type IncomeProfileField = "profile" | "income" | "timeZone" | "workDays" 
 
 export interface IncomeProfileIssue {
   readonly field: IncomeProfileField;
-  readonly code: InputErrorCode | "invalid-profile" | "invalid-time-zone" | "invalid-work-day" | "duplicate-work-day" | "invalid-period" | "zero-length-period" | "overlapping-periods" | "invalid-date" | "invalid-exception" | "invalid-updated-at" | "invalid-schedule-source";
+  readonly code:
+    | InputErrorCode
+    | "invalid-profile"
+    | "invalid-time-zone"
+    | "invalid-work-day"
+    | "duplicate-work-day"
+    | "invalid-period"
+    | "zero-length-period"
+    | "overlapping-periods"
+    | "invalid-date"
+    | "invalid-exception"
+    | "invalid-updated-at"
+    | "invalid-schedule-source";
   readonly date?: string;
 }
 
@@ -112,10 +118,7 @@ type LocalResolution =
   | { readonly ok: true; readonly epoch: number }
   | { readonly ok: false; readonly code: "nonexistent-local-time" | "ambiguous-local-time" };
 
-export function defaultProfile(
-  now = new Date(),
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-): IncomeProfile {
+export function defaultProfile(now = new Date(), timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone): IncomeProfile {
   return {
     income: "",
     timeZone,
@@ -137,9 +140,7 @@ function dateParts(value: string): CalendarDate | null {
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
   date.setUTCHours(0, 0, 0, 0);
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-    ? { year, month, day }
-    : null;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? { year, month, day } : null;
 }
 
 function calendarDate(value: CalendarDate): string {
@@ -221,11 +222,7 @@ function adjacentPeriodsOverlap(periods: readonly IncomePeriod[]): boolean {
   return false;
 }
 
-function worksOn(
-  date: string,
-  workDays: readonly number[],
-  exceptions: Readonly<Record<string, IncomeException>>,
-): boolean {
+function worksOn(date: string, workDays: readonly number[], exceptions: Readonly<Record<string, IncomeException>>): boolean {
   const exception = exceptions[date];
   return exception ? exception === "work" : workDays.includes(isoWeekday(date));
 }
@@ -263,9 +260,10 @@ export function validateProfile(profile: unknown): IncomeProfileValidation {
   return { ok: true, value: { income: profile.income as string, ...result.value, updatedAt: profile.updatedAt as string } };
 }
 
-function readIncomeFields(profile: Record<string, unknown>, scope: "schedule" | "profile"):
-  | { readonly ok: true; readonly value: WorkSchedule }
-  | { readonly ok: false; readonly issues: readonly IncomeProfileIssue[] } {
+function readIncomeFields(
+  profile: Record<string, unknown>,
+  scope: "schedule" | "profile",
+): { readonly ok: true; readonly value: WorkSchedule } | { readonly ok: false; readonly issues: readonly IncomeProfileIssue[] } {
   const issues: IncomeProfileIssue[] = [];
   if (scope === "profile") {
     const amount = typeof profile.income === "string" ? parseAmount(profile.income, false) : null;
@@ -292,14 +290,17 @@ function readIncomeFields(profile: Record<string, unknown>, scope: "schedule" | 
     issues.push({ field: "periods", code: "out-of-range" });
   } else {
     for (const period of rawPeriods) {
-      if (!isRecord(period) || typeof period.start !== "string" || typeof period.end !== "string"
-        || (period.endDayOffset !== 0 && period.endDayOffset !== 1)) {
+      if (
+        !isRecord(period) ||
+        typeof period.start !== "string" ||
+        typeof period.end !== "string" ||
+        (period.endDayOffset !== 0 && period.endDayOffset !== 1)
+      ) {
         issues.push({ field: "periods", code: "invalid-period" });
         continue;
       }
       const parsed = periodMinutes(period as unknown as IncomePeriod);
-      if (!parsed || parsed.end > parsed.start + 24 * 60
-        || (period.endDayOffset === 0 && parsed.end < parsed.start)) {
+      if (!parsed || parsed.end > parsed.start + 24 * 60 || (period.endDayOffset === 0 && parsed.end < parsed.start)) {
         issues.push({ field: "periods", code: "invalid-period" });
       } else if (parsed.end === parsed.start) {
         issues.push({ field: "periods", code: "zero-length-period" });
@@ -330,9 +331,15 @@ function readIncomeFields(profile: Record<string, unknown>, scope: "schedule" | 
     issues.push({ field: "scheduleSource", code: "invalid-schedule-source" });
   }
 
-  if (workDays && workDays.length <= 7 && workDays.every((day) => Number.isInteger(day) && (day as number) >= 1 && (day as number) <= 7)
-    && rawPeriods && rawPeriods.length === periods.length && exceptionsRecord
-    && !issues.some((issue) => issue.field === "workDays" || issue.field === "periods" || issue.field === "exceptions")) {
+  if (
+    workDays &&
+    workDays.length <= 7 &&
+    workDays.every((day) => Number.isInteger(day) && (day as number) >= 1 && (day as number) <= 7) &&
+    rawPeriods &&
+    rawPeriods.length === periods.length &&
+    exceptionsRecord &&
+    !issues.some((issue) => issue.field === "workDays" || issue.field === "periods" || issue.field === "exceptions")
+  ) {
     if (profileHasOverlap(workDays as number[], periods, exceptions)) {
       issues.push({ field: "periods", code: "overlapping-periods" });
     }
@@ -343,7 +350,7 @@ function readIncomeFields(profile: Record<string, unknown>, scope: "schedule" | 
     ok: true,
     value: {
       timeZone: profile.timeZone as string,
-      workDays: [...workDays as number[]],
+      workDays: [...(workDays as number[])],
       periods,
       exceptions,
       scheduleSource: profile.scheduleSource as IncomeProfileScheduleSource,
@@ -382,8 +389,14 @@ function localPartsAt(epoch: number, formatter: Intl.DateTimeFormat): LocalDateT
 }
 
 function sameLocalTime(left: LocalDateTime, right: LocalDateTime): boolean {
-  return left.year === right.year && left.month === right.month && left.day === right.day
-    && left.hour === right.hour && left.minute === right.minute && left.second === right.second;
+  return (
+    left.year === right.year &&
+    left.month === right.month &&
+    left.day === right.day &&
+    left.hour === right.hour &&
+    left.minute === right.minute &&
+    left.second === right.second
+  );
 }
 
 function localToEpoch(date: string, time: string, formatter: Intl.DateTimeFormat): LocalResolution {
@@ -463,11 +476,7 @@ function monthCacheKey(profile: IncomeProfile, month: string): string {
   return JSON.stringify([month, profile.timeZone, profile.workDays, profile.periods, exceptions, profile.updatedAt]);
 }
 
-function prepareMonth(
-  profile: IncomeProfile,
-  month: string,
-  formatter: Intl.DateTimeFormat,
-): PreparedMonthResult {
+function prepareMonth(profile: IncomeProfile, month: string, formatter: Intl.DateTimeFormat): PreparedMonthResult {
   const key = monthCacheKey(profile, month);
   const cached = readMonthCache(key);
   if (cached) return cached;
@@ -527,10 +536,7 @@ function prepareMonth(
     }
   }
 
-  const totalSeconds = intervals.reduce(
-    (total, interval) => total + BigInt(Math.floor((interval.end - interval.start) / SECOND_MS)),
-    0n,
-  );
+  const totalSeconds = intervals.reduce((total, interval) => total + BigInt(Math.floor((interval.end - interval.start) / SECOND_MS)), 0n);
   if (totalSeconds === 0n) {
     const result: PreparedMonthResult = { ok: false, reason: { code: "no-working-time" } };
     writeMonthCache(key, result);
@@ -597,7 +603,8 @@ export function calculateIncome(profileInput: unknown, now: Date): IncomeCalcula
   const todayTotalSeconds = today.totalSeconds;
   const todayElapsedSeconds = secondsBetween(today.intervals, today.start, nowMs);
   const parsedIncome = parseAmount(profile.income, false);
-  if (!parsedIncome.ok) return insufficient({ code: "invalid-profile", issues: [{ field: "income", code: parsedIncome.reasonCode }] }, month, localDate);
+  if (!parsedIncome.ok)
+    return insufficient({ code: "invalid-profile", issues: [{ field: "income", code: parsedIncome.reasonCode }] }, month, localDate);
 
   const incomeCents = parsedIncome.value.cents;
   let plannedWorkDayCount = 0;

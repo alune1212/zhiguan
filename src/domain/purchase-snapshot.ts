@@ -12,11 +12,7 @@ import {
   type WorkTimeInput,
 } from "./calculation";
 import { isPurchaseDecisionCode, type PurchaseDecisionCode } from "./purchase-decision";
-import {
-  calculateIncomeForMonth,
-  PURCHASE_RULESET_VERSION,
-  validateWorkTimeBasis,
-} from "./income";
+import { calculateIncomeForMonth, PURCHASE_RULESET_VERSION, validateWorkTimeBasis } from "./income";
 import { isValidTimeZone } from "./work-schedule";
 
 export const PURCHASE_SNAPSHOT_FORMAT = "zhiguan-purchase-decision@2" as const;
@@ -139,15 +135,67 @@ export function serializePurchaseSnapshot(snapshot: PurchaseSnapshotV2): string 
 }
 
 export function isPurchaseSnapshotV2(value: unknown): value is PurchaseSnapshotV2 {
-  if (!hasExactKeys(value, ["format", "exported_at", "comparison_month", "time_zone", "ruleset_version", "currency", "period", "inputs", "results", "decision"])) return false;
+  if (
+    !hasExactKeys(value, [
+      "format",
+      "exported_at",
+      "comparison_month",
+      "time_zone",
+      "ruleset_version",
+      "currency",
+      "period",
+      "inputs",
+      "results",
+      "decision",
+    ])
+  )
+    return false;
   if (value.format !== PURCHASE_SNAPSHOT_FORMAT || value.currency !== CURRENCY || value.period !== PERIOD) return false;
-  if (value.ruleset_version !== PURCHASE_RULESET_VERSION || !isIsoTimestamp(value.exported_at) || !isMonth(value.comparison_month) || !isValidTimeZone(value.time_zone)) return false;
-  if (!hasExactKeys(value.inputs, ["income", "work_hours", "work_time_basis", "fixed_expenses", "purchase_amount", "tax_basis", "fixed_cost_coverage", "purchase_included", "value_expectation", "evidence"])) return false;
+  if (
+    value.ruleset_version !== PURCHASE_RULESET_VERSION ||
+    !isIsoTimestamp(value.exported_at) ||
+    !isMonth(value.comparison_month) ||
+    !isValidTimeZone(value.time_zone)
+  )
+    return false;
+  if (
+    !hasExactKeys(value.inputs, [
+      "income",
+      "work_hours",
+      "work_time_basis",
+      "fixed_expenses",
+      "purchase_amount",
+      "tax_basis",
+      "fixed_cost_coverage",
+      "purchase_included",
+      "value_expectation",
+      "evidence",
+    ])
+  )
+    return false;
   if (!hasExactKeys(value.inputs.evidence, ["income", "workHours", "fixedExpenses", "purchaseAmount"])) return false;
   if (!isWorkTimeBasis(value.inputs.work_time_basis, value.comparison_month, value.time_zone)) return false;
-  if (!isString(value.inputs.income) || !isString(value.inputs.work_hours) || !isString(value.inputs.fixed_expenses) || !isString(value.inputs.purchase_amount) || !isString(value.inputs.value_expectation)) return false;
-  if (!isNullableEnum(value.inputs.tax_basis, ["before-tax", "after-tax"]) || !isNullableEnum(value.inputs.fixed_cost_coverage, ["complete", "partial", "unknown"]) || !isNullableEnum(value.inputs.purchase_included, ["included", "excluded"])) return false;
-  if (!isEvidence(value.inputs.evidence.income) || !isEvidence(value.inputs.evidence.workHours) || !isEvidence(value.inputs.evidence.fixedExpenses) || !isEvidence(value.inputs.evidence.purchaseAmount)) return false;
+  if (
+    !isString(value.inputs.income) ||
+    !isString(value.inputs.work_hours) ||
+    !isString(value.inputs.fixed_expenses) ||
+    !isString(value.inputs.purchase_amount) ||
+    !isString(value.inputs.value_expectation)
+  )
+    return false;
+  if (
+    !isNullableEnum(value.inputs.tax_basis, ["before-tax", "after-tax"]) ||
+    !isNullableEnum(value.inputs.fixed_cost_coverage, ["complete", "partial", "unknown"]) ||
+    !isNullableEnum(value.inputs.purchase_included, ["included", "excluded"])
+  )
+    return false;
+  if (
+    !isEvidence(value.inputs.evidence.income) ||
+    !isEvidence(value.inputs.evidence.workHours) ||
+    !isEvidence(value.inputs.evidence.fixedExpenses) ||
+    !isEvidence(value.inputs.evidence.purchaseAmount)
+  )
+    return false;
   if (!Array.isArray(value.results) || value.results.length !== 5) return false;
   if (!hasExactKeys(value.decision, ["code", "rationale", "review_condition"])) return false;
   if (value.decision.code !== null && !isPurchaseDecisionCode(value.decision.code)) return false;
@@ -222,25 +270,31 @@ export function decisionInputFromSnapshot(snapshot: PurchaseSnapshotV2): Decisio
 function isDerivedSnapshotConsistent(snapshot: PurchaseSnapshotV2): boolean {
   const output = calculateDecision(decisionInputFromSnapshot(snapshot));
   const expectedResults = snapshotResults(output);
-  return snapshot.inputs.work_hours === output.workTime.workHours
-    && snapshot.inputs.evidence.workHours === output.workTime.evidence
-    && sameValue(snapshot.inputs.work_time_basis, output.workTime.basis)
-    && expectedResults.every((expected) =>
-      snapshot.results.some((result) => isRecord(result) && result.id === expected.id && sameValue(expected, result)));
+  return (
+    snapshot.inputs.work_hours === output.workTime.workHours &&
+    snapshot.inputs.evidence.workHours === output.workTime.evidence &&
+    sameValue(snapshot.inputs.work_time_basis, output.workTime.basis) &&
+    expectedResults.every((expected) =>
+      snapshot.results.some((result) => isRecord(result) && result.id === expected.id && sameValue(expected, result)),
+    )
+  );
 }
 
 function isCalendarWorkSecondsConsistent(snapshot: PurchaseSnapshotV2): boolean {
   const basis = snapshot.inputs.work_time_basis;
   if (basis.mode !== "calendar") return true;
-  const calculation = calculateIncomeForMonth({
-    income: "1",
-    timeZone: basis.time_zone,
-    workDays: basis.work_days,
-    periods: basis.periods,
-    exceptions: basis.exceptions,
-    updatedAt: snapshot.exported_at,
-    scheduleSource: basis.schedule_source,
-  }, snapshot.comparison_month);
+  const calculation = calculateIncomeForMonth(
+    {
+      income: "1",
+      timeZone: basis.time_zone,
+      workDays: basis.work_days,
+      periods: basis.periods,
+      exceptions: basis.exceptions,
+      updatedAt: snapshot.exported_at,
+      scheduleSource: basis.schedule_source,
+    },
+    snapshot.comparison_month,
+  );
   if (calculation.comparisonMonth !== basis.comparison_month) return false;
   return calculation.status === "available"
     ? calculation.totalWorkSeconds === basis.total_work_seconds
@@ -250,15 +304,17 @@ function isCalendarWorkSecondsConsistent(snapshot: PurchaseSnapshotV2): boolean 
 function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right)
-      && left.length === right.length
-      && left.every((value, index) => sameValue(value, right[index]));
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameValue(value, right[index]))
+    );
   }
   if (!isRecord(left) || !isRecord(right)) return false;
   const leftKeys = Object.keys(left);
   const rightKeys = Object.keys(right);
-  return leftKeys.length === rightKeys.length
-    && leftKeys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
+  return leftKeys.length === rightKeys.length && leftKeys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
 }
 
 function assertContext(context: PurchaseSnapshotContext, now: Date): void {
@@ -289,40 +345,74 @@ function isMonth(value: unknown): value is string {
   return match !== null && Number(match[1]) >= 1 && Number(match[2]) >= 1 && Number(match[2]) <= 12;
 }
 
-function isWorkTimeBasis(value: unknown, comparisonMonth: string, timeZone: string): value is PurchaseSnapshotV2["inputs"]["work_time_basis"] {
-  if (!isRecord(value) || !["unselected", "five-day", "six-day", "custom", "monthly", "calendar"].includes(String(value.mode))) return false;
+function isWorkTimeBasis(
+  value: unknown,
+  comparisonMonth: string,
+  timeZone: string,
+): value is PurchaseSnapshotV2["inputs"]["work_time_basis"] {
+  if (!isRecord(value) || !["unselected", "five-day", "six-day", "custom", "monthly", "calendar"].includes(String(value.mode)))
+    return false;
   const commonKeys = ["mode", "days_per_week", "hours_per_day", "conversion"];
   if (value.mode === "calendar") {
-    if (!hasExactKeys(value, [...commonKeys, "comparison_month", "time_zone", "total_work_seconds", "work_days", "periods", "exceptions", "schedule_source"])) return false;
-    return value.days_per_week === null && value.hours_per_day === null && value.conversion === null
-      && value.comparison_month === comparisonMonth && value.time_zone === timeZone
-      && isNonNegativeIntegerString(value.total_work_seconds) && BigInt(value.total_work_seconds) <= 32n * 24n * 60n * 60n
-      && validateWorkTimeBasis({
+    if (
+      !hasExactKeys(value, [
+        ...commonKeys,
+        "comparison_month",
+        "time_zone",
+        "total_work_seconds",
+        "work_days",
+        "periods",
+        "exceptions",
+        "schedule_source",
+      ])
+    )
+      return false;
+    return (
+      value.days_per_week === null &&
+      value.hours_per_day === null &&
+      value.conversion === null &&
+      value.comparison_month === comparisonMonth &&
+      value.time_zone === timeZone &&
+      isNonNegativeIntegerString(value.total_work_seconds) &&
+      BigInt(value.total_work_seconds) <= 32n * 24n * 60n * 60n &&
+      validateWorkTimeBasis({
         timeZone: value.time_zone,
         workDays: value.work_days,
         periods: value.periods,
         exceptions: value.exceptions,
         scheduleSource: value.schedule_source,
-      })
-      && Array.isArray(value.periods) && value.periods.every((period) => hasExactKeys(period, ["start", "end", "endDayOffset"]));
+      }) &&
+      Array.isArray(value.periods) &&
+      value.periods.every((period) => hasExactKeys(period, ["start", "end", "endDayOffset"]))
+    );
   }
 
-  if (!hasExactKeys(value, commonKeys) || value.days_per_week !== null && !isString(value.days_per_week) || value.hours_per_day !== null && !isString(value.hours_per_day)) return false;
-  if (value.mode === "unselected" || value.mode === "monthly") return value.days_per_week === null && value.hours_per_day === null && value.conversion === null;
-  if (value.mode === "five-day") return value.days_per_week === "5" && value.hours_per_day === "8" && isEstimateConversion(value.conversion);
+  if (
+    !hasExactKeys(value, commonKeys) ||
+    (value.days_per_week !== null && !isString(value.days_per_week)) ||
+    (value.hours_per_day !== null && !isString(value.hours_per_day))
+  )
+    return false;
+  if (value.mode === "unselected" || value.mode === "monthly")
+    return value.days_per_week === null && value.hours_per_day === null && value.conversion === null;
+  if (value.mode === "five-day")
+    return value.days_per_week === "5" && value.hours_per_day === "8" && isEstimateConversion(value.conversion);
   if (value.mode === "six-day") return value.days_per_week === "6" && value.hours_per_day === "8" && isEstimateConversion(value.conversion);
   return value.days_per_week !== null && value.hours_per_day !== null && isEstimateConversion(value.conversion);
 }
 
 function isEstimateConversion(value: unknown): boolean {
   if (!hasExactKeys(value, ["formula", "weeks_per_year", "months_per_year", "decimal_places", "rounding", "assumptions"])) return false;
-  return value.formula === WORK_TIME_ESTIMATE_RULE.formula
-    && value.weeks_per_year === WORK_TIME_ESTIMATE_RULE.weeks_per_year
-    && value.months_per_year === WORK_TIME_ESTIMATE_RULE.months_per_year
-    && value.decimal_places === WORK_TIME_ESTIMATE_RULE.decimal_places
-    && value.rounding === WORK_TIME_ESTIMATE_RULE.rounding
-    && Array.isArray(value.assumptions) && value.assumptions.length === WORK_TIME_ESTIMATE_RULE.assumptions.length
-    && value.assumptions.every((item, index) => item === WORK_TIME_ESTIMATE_RULE.assumptions[index]);
+  return (
+    value.formula === WORK_TIME_ESTIMATE_RULE.formula &&
+    value.weeks_per_year === WORK_TIME_ESTIMATE_RULE.weeks_per_year &&
+    value.months_per_year === WORK_TIME_ESTIMATE_RULE.months_per_year &&
+    value.decimal_places === WORK_TIME_ESTIMATE_RULE.decimal_places &&
+    value.rounding === WORK_TIME_ESTIMATE_RULE.rounding &&
+    Array.isArray(value.assumptions) &&
+    value.assumptions.length === WORK_TIME_ESTIMATE_RULE.assumptions.length &&
+    value.assumptions.every((item, index) => item === WORK_TIME_ESTIMATE_RULE.assumptions[index])
+  );
 }
 
 function isNonNegativeIntegerString(value: unknown): value is string {

@@ -15,7 +15,15 @@ import {
   type LocalDataContent,
 } from "../src/domain/local-data";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
-import { clearAllLocalData, createPortableBackup, parsePortableBackup, parsePortableBackupFile, PORTABLE_BACKUP_FORMAT, readPortableBackup, restorePortableBackup } from "../src/domain/portable-backup";
+import {
+  clearAllLocalData,
+  createPortableBackup,
+  parsePortableBackup,
+  parsePortableBackupFile,
+  PORTABLE_BACKUP_FORMAT,
+  readPortableBackup,
+  restorePortableBackup,
+} from "../src/domain/portable-backup";
 import { DISCUSSIONS_FORMAT, DISCUSSIONS_STORAGE_KEY, readDiscussions } from "../src/domain/discussion-store";
 import { defaultPersonas } from "../src/domain/personas";
 import { storageBytes } from "../src/domain/storage-bytes";
@@ -26,13 +34,19 @@ class MemoryStorage implements Storage {
   failSet = false;
   failRemove = false;
 
-  get length(): number { return this.values.size; }
-  clear(): void { this.values.clear(); }
+  get length(): number {
+    return this.values.size;
+  }
+  clear(): void {
+    this.values.clear();
+  }
   getItem(key: string): string | null {
     if (this.failGet) throw new Error("storage-blocked");
     return this.values.get(key) ?? null;
   }
-  key(index: number): string | null { return [...this.values.keys()][index] ?? null; }
+  key(index: number): string | null {
+    return [...this.values.keys()][index] ?? null;
+  }
   removeItem(key: string): void {
     if (this.failRemove) throw new Error("storage-blocked");
     this.values.delete(key);
@@ -68,10 +82,16 @@ const input: DecisionInput = {
   evidence: { income: "estimated", workHours: "user-confirmed", fixedExpenses: "user-confirmed", purchaseAmount: "user-confirmed" },
 };
 
-const snapshot = createPurchaseSnapshot(input, calculateDecision(input), { code: "", rationale: "", reviewCondition: "" }, {
-  comparisonMonth: "2026-09",
-  timeZone: "Asia/Shanghai",
-}, new Date("2026-09-22T10:00:00.000Z"));
+const snapshot = createPurchaseSnapshot(
+  input,
+  calculateDecision(input),
+  { code: "", rationale: "", reviewCondition: "" },
+  {
+    comparisonMonth: "2026-09",
+    timeZone: "Asia/Shanghai",
+  },
+  new Date("2026-09-22T10:00:00.000Z"),
+);
 
 let storage: MemoryStorage;
 let revision = 0;
@@ -163,9 +183,17 @@ describe("整库备份容量", () => {
   const favorite = { id: "演示", savedAt: at.toISOString(), snapshot };
 
   it("此前的缩进备份超过单文档上限时仍可导入", () => {
-    const document = { format: LOCAL_DATA_FORMAT, revision: "旧资料", profile, favorites:
-      Array.from({ length: 1100 }, (_, index) => ({ ...favorite, id: String(index) })) };
-    const previous = JSON.stringify({ format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: document, discussions }, null, 2);
+    const document = {
+      format: LOCAL_DATA_FORMAT,
+      revision: "旧资料",
+      profile,
+      favorites: Array.from({ length: 1100 }, (_, index) => ({ ...favorite, id: String(index) })),
+    };
+    const previous = JSON.stringify(
+      { format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: document, discussions },
+      null,
+      2,
+    );
     expect(JSON.stringify(document).length).toBeLessThan(5_000_000);
     expect(previous.length).toBeGreaterThan(5_000_000);
     const parsed = parsePortableBackup(previous);
@@ -174,8 +202,12 @@ describe("整库备份容量", () => {
   });
 
   it("从文件恢复原程序生成的大型 @1 缩进备份，额外堆叠空白仍超限", async () => {
-    const document = { format: LOCAL_DATA_FORMAT, revision: "旧资料", profile, favorites:
-      Array.from({ length: 1250 }, (_, index) => ({ ...favorite, id: String(index) })) };
+    const document = {
+      format: LOCAL_DATA_FORMAT,
+      revision: "旧资料",
+      profile,
+      favorites: Array.from({ length: 1250 }, (_, index) => ({ ...favorite, id: String(index) })),
+    };
     const previous = `${JSON.stringify({ ...document, exported_at: at.toISOString() }, null, 2)}\n`;
     expect(JSON.stringify(document).length).toBeLessThan(5_000_000);
     expect(previous.length).toBeGreaterThan(5_000_000);
@@ -199,8 +231,11 @@ describe("整库备份容量", () => {
 
     const oversized = { ...large, favorites: [{ ...favorite, id: "字".repeat(5_000_000) }] };
     expect(() => createPortableBackup(oversized, discussions, at)).toThrow("invalid-local-data");
-    expect(parsePortableBackup(JSON.stringify({ format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: oversized, discussions })))
-      .toEqual({ status: "invalid", reason: "malformed" });
+    expect(
+      parsePortableBackup(
+        JSON.stringify({ format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: oversized, discussions }),
+      ),
+    ).toEqual({ status: "invalid", reason: "malformed" });
   });
 });
 
@@ -237,22 +272,34 @@ describe("local data and backups", () => {
     backup.favorites[0].snapshot.results[0].display = "0.00";
 
     expect(parsePortableBackup(JSON.stringify(backup))).toEqual({ status: "invalid", reason: "malformed" });
-    expect(await restoreLocalData({ profile: backup.profile, favorites: backup.favorites }, saved.document.revision)).toEqual({ status: "invalid", reason: "invalid-document" });
+    expect(await restoreLocalData({ profile: backup.profile, favorites: backup.favorites }, saved.document.revision)).toEqual({
+      status: "invalid",
+      reason: "invalid-document",
+    });
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(saved.raw);
   });
 
   it("rejects excessive aggregate calendar work before recomputing any favorite", async () => {
     const now = new Date("2026-09-15T12:00:00.000Z");
     const timeAt = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-    const calculation = calculateIncome({
-      ...defaultProfile(now, "UTC"),
-      income: "8000",
-      workDays: [1, 2, 3, 4, 5, 6, 7],
-      periods: Array.from({ length: 48 }, (_, index) => ({ start: timeAt(index * 2), end: timeAt(index * 2 + 1), endDayOffset: 0 })),
-    }, now);
+    const calculation = calculateIncome(
+      {
+        ...defaultProfile(now, "UTC"),
+        income: "8000",
+        workDays: [1, 2, 3, 4, 5, 6, 7],
+        periods: Array.from({ length: 48 }, (_, index) => ({ start: timeAt(index * 2), end: timeAt(index * 2 + 1), endDayOffset: 0 })),
+      },
+      now,
+    );
     if (!calculation.workTimeInput) throw new Error("invalid-calendar-fixture");
     const calendarInput = { ...input, workHours: "", workTime: calculation.workTimeInput };
-    const calendarSnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), { code: "", rationale: "", reviewCondition: "" }, { comparisonMonth: "2026-09", timeZone: "UTC" }, now);
+    const calendarSnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      { code: "", rationale: "", reviewCondition: "" },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+      now,
+    );
     const favorites = Array.from({ length: 20 }, (_, index) => ({
       id: `calendar-${index}`,
       savedAt: now.toISOString(),
@@ -283,16 +330,37 @@ describe("local data and backups", () => {
       ...input,
       workHours: "",
       workTime: {
-        mode: "calendar", comparisonMonth: "2026-09", timeZone: "UTC", totalWorkSeconds: "0",
-        workDays: [], periods: [], exceptions: {}, scheduleSource: "user-confirmed",
+        mode: "calendar",
+        comparisonMonth: "2026-09",
+        timeZone: "UTC",
+        totalWorkSeconds: "0",
+        workDays: [],
+        periods: [],
+        exceptions: {},
+        scheduleSource: "user-confirmed",
       },
     };
-    const emptySnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), { code: "", rationale: "", reviewCondition: "" }, { comparisonMonth: "2026-09", timeZone: "UTC" });
-    const favorites = Array.from({ length: 513 }, (_, index) => ({ id: `empty-${index}`, savedAt: emptySnapshot.exported_at, snapshot: emptySnapshot }));
-    expect(parsePortableBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) })).status).toBe("valid");
+    const emptySnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      { code: "", rationale: "", reviewCondition: "" },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+    );
+    const favorites = Array.from({ length: 513 }, (_, index) => ({
+      id: `empty-${index}`,
+      savedAt: emptySnapshot.exported_at,
+      snapshot: emptySnapshot,
+    }));
+    expect(
+      parsePortableBackup(
+        JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites: favorites.slice(0, 1) }),
+      ).status,
+    ).toBe("valid");
     const validate = vi.spyOn(snapshotValidation, "isPurchaseSnapshotV2");
     try {
-      expect(parsePortableBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites }))).toEqual({ status: "invalid", reason: "malformed" });
+      expect(
+        parsePortableBackup(JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "empty-calendars", profile: null, favorites })),
+      ).toEqual({ status: "invalid", reason: "malformed" });
       expect(validate).not.toHaveBeenCalled();
     } finally {
       validate.mockRestore();
@@ -304,9 +372,17 @@ describe("local data and backups", () => {
     const calculation = calculateIncome({ ...defaultProfile(now, "UTC"), income: "8000" }, now);
     if (!calculation.workTimeInput) throw new Error("invalid-calendar-fixture");
     const calendarInput = { ...input, workHours: "", workTime: calculation.workTimeInput };
-    const calendarSnapshot = createPurchaseSnapshot(calendarInput, calculateDecision(calendarInput), {
-      code: "", rationale: "", reviewCondition: "",
-    }, { comparisonMonth: "2026-09", timeZone: "UTC" }, now);
+    const calendarSnapshot = createPurchaseSnapshot(
+      calendarInput,
+      calculateDecision(calendarInput),
+      {
+        code: "",
+        rationale: "",
+        reviewCondition: "",
+      },
+      { comparisonMonth: "2026-09", timeZone: "UTC" },
+      now,
+    );
     expect(calendarSnapshot.inputs.work_time_basis.mode).toBe("calendar");
     if (calendarSnapshot.inputs.work_time_basis.mode !== "calendar") return;
     expect(calendarSnapshot.inputs.work_time_basis.periods).toHaveLength(2);
@@ -405,7 +481,10 @@ describe("local data and backups", () => {
     expect(added.status).toBe("saved");
     if (added.status !== "saved") return;
 
-    const update = await commitLocalData({ profile: { ...profile, income: "9000" }, favorites: added.document.favorites }, added.document.revision);
+    const update = await commitLocalData(
+      { profile: { ...profile, income: "9000" }, favorites: added.document.favorites },
+      added.document.revision,
+    );
     expect(update.status).toBe("saved");
     if (update.status !== "saved") return;
     expect(update.document.profile?.income).toBe("9000");
@@ -427,10 +506,15 @@ describe("local data and backups", () => {
       purchaseAmount: "",
       evidence: { ...input.evidence, income: "", purchaseAmount: "" },
     };
-    const insufficient = createPurchaseSnapshot(incomplete, calculateDecision(incomplete), { code: "", rationale: "", reviewCondition: "" }, {
-      comparisonMonth: "2026-09",
-      timeZone: "Asia/Shanghai",
-    });
+    const insufficient = createPurchaseSnapshot(
+      incomplete,
+      calculateDecision(incomplete),
+      { code: "", rationale: "", reviewCondition: "" },
+      {
+        comparisonMonth: "2026-09",
+        timeZone: "Asia/Shanghai",
+      },
+    );
     expect(insufficient.results[0]?.availability).toBe("insufficient-data");
     const result = await addFavorite(insufficient, null);
     expect(result.status).toBe("saved");
@@ -466,8 +550,14 @@ describe("local data and backups", () => {
       expect(parsed.document.profile).toEqual(profile);
       expect(parsed.document.favorites).toEqual(added.document.favorites);
     }
-    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
-    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-local-backup@99" }))).toEqual({ status: "invalid", reason: "unsupported-version" });
+    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-purchase-decision@1" }))).toEqual({
+      status: "invalid",
+      reason: "unsupported-version",
+    });
+    expect(parsePortableBackup(JSON.stringify({ format: "zhiguan-local-backup@99" }))).toEqual({
+      status: "invalid",
+      reason: "unsupported-version",
+    });
     expect(parsePortableBackup("{")).toEqual({ status: "invalid", reason: "malformed" });
 
     const withUnknownField = JSON.parse(backup) as Record<string, unknown>;
@@ -502,7 +592,10 @@ describe("local data and backups", () => {
     const saved = await commitLocalData(validContent(), null);
     expect(saved.status).toBe("saved");
     if (saved.status !== "saved") return;
-    expect(await clearAllLocalData(beforeSave, readDiscussions())).toEqual({ status: "conflict", currentRevision: saved.document.revision });
+    expect(await clearAllLocalData(beforeSave, readDiscussions())).toEqual({
+      status: "conflict",
+      currentRevision: saved.document.revision,
+    });
     expect(readLocalData().status).toBe("ready");
     expect(await clearAllLocalData(readLocalData(), readDiscussions())).toEqual({ status: "cleared" });
     expect(readLocalData().status).toBe("empty");
@@ -524,12 +617,18 @@ describe("整库恢复与清空", () => {
 
   it("在两把原有锁内同步恢复且按文档重建版本，清空可用损坏原文作基线", async () => {
     const held: string[] = [];
-    vi.stubGlobal("navigator", { locks: { request: async (
-      name: string, _options: unknown, run: () => Promise<unknown>,
-    ) => {
-      held.push(name);
-      try { return await run(); } finally { held.pop(); }
-    } } });
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (name: string, _options: unknown, run: () => Promise<unknown>) => {
+          held.push(name);
+          try {
+            return await run();
+          } finally {
+            held.pop();
+          }
+        },
+      },
+    });
     const setItem = storage.setItem.bind(storage);
     vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
       expect(held).toEqual(["zhiguan-local-data", "zhiguan-discussions"]);
@@ -568,7 +667,8 @@ describe("整库恢复与清空", () => {
       setItem(key, value);
     });
     expect(await restorePortableBackup(backup, readLocalData(), readDiscussions())).toEqual({
-      status: "unavailable", reason: "write-failed",
+      status: "unavailable",
+      reason: "write-failed",
     });
     expect(writes).toEqual([DISCUSSIONS_STORAGE_KEY, LOCAL_DATA_STORAGE_KEY, DISCUSSIONS_STORAGE_KEY]);
     expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(previous);
@@ -615,7 +715,12 @@ describe("导出当前存储的整库快照", () => {
     const exported = await readPortableBackup();
     expect(exported.status).toBe("ready");
     if (exported.status === "ready") {
-      expect(parsePortableBackup(exported.raw)).toMatchObject({ status: "valid", kind: "v2", document: { profile: null, favorites: [] }, discussions });
+      expect(parsePortableBackup(exported.raw)).toMatchObject({
+        status: "valid",
+        kind: "v2",
+        document: { profile: null, favorites: [] },
+        discussions,
+      });
     }
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
   });
@@ -629,7 +734,13 @@ describe("导出当前存储的整库快照", () => {
   });
 
   it("浏览器支持锁但获取失败时，不降级为可能混合两个版本的快照", async () => {
-    vi.stubGlobal("navigator", { locks: { request: async () => { throw new Error("测试用锁失败"); } } });
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async () => {
+          throw new Error("测试用锁失败");
+        },
+      },
+    });
     const read = vi.spyOn(storage, "getItem");
     expect(await readPortableBackup()).toEqual({ status: "unavailable", reason: "locks-unavailable" });
     expect(read).not.toHaveBeenCalled();
@@ -637,12 +748,18 @@ describe("导出当前存储的整库快照", () => {
 
   it("在两个独占锁内读取收入与讨论的同一快照", async () => {
     const held: string[] = [];
-    vi.stubGlobal("navigator", { locks: { request: async (
-      name: string, _options: unknown, run: () => Promise<unknown>,
-    ) => {
-      held.push(name);
-      try { return await run(); } finally { held.pop(); }
-    } } });
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: async (name: string, _options: unknown, run: () => Promise<unknown>) => {
+          held.push(name);
+          try {
+            return await run();
+          } finally {
+            held.pop();
+          }
+        },
+      },
+    });
     const getItem = storage.getItem.bind(storage);
     vi.spyOn(storage, "getItem").mockImplementation((key) => {
       expect(held).toEqual(["zhiguan-local-data", "zhiguan-discussions"]);

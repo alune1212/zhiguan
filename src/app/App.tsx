@@ -81,9 +81,7 @@ export function inputErrorText(field: InputErrorField, code: InputErrorCode): st
       return field === "workHours" ? "只填数字，例如 160 或 160.5。" : "只填数字，不要加逗号或“元”。";
     case "number-too-large":
       if (field === "workDaysPerWeek" || field === "workHoursPerDay") return "这个数字超出可填写范围，请检查；小数最多三位。";
-      return field === "workHours"
-        ? "这个时间超出可填写范围，请检查；小数最多三位。"
-        : "这个金额超出可填写范围，请检查；小数最多两位。";
+      return field === "workHours" ? "这个时间超出可填写范围，请检查；小数最多三位。" : "这个金额超出可填写范围，请检查；小数最多两位。";
     case "zero-not-allowed":
       if (field === "income") return "每月收入需要大于 0。";
       if (field === "workHours") return "每月工作时间需要大于 0。";
@@ -176,14 +174,17 @@ function NumericFieldControl({
   const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined;
   const unit = field === "workDaysPerWeek" ? "天" : field === "workHours" || field === "workHoursPerDay" ? "小时" : "元";
   const schedule = input.workTime?.mode === "custom" ? input.workTime : null;
-  const value = field === "workDaysPerWeek"
-    ? schedule?.daysPerWeek ?? ""
-    : field === "workHoursPerDay"
-      ? schedule?.hoursPerDay ?? ""
-      : input[field];
+  const value =
+    field === "workDaysPerWeek"
+      ? (schedule?.daysPerWeek ?? "")
+      : field === "workHoursPerDay"
+        ? (schedule?.hoursPerDay ?? "")
+        : input[field];
   return (
     <Field className="field" data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={inputId}>{FIELD_LABELS[field]}（{unit}）</FieldLabel>
+      <FieldLabel htmlFor={inputId}>
+        {FIELD_LABELS[field]}（{unit}）
+      </FieldLabel>
       <Input
         id={inputId}
         name={field}
@@ -194,7 +195,11 @@ function NumericFieldControl({
         aria-describedby={describedBy}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
-      {hint ? <FieldDescription className="field-hint" id={hintId}>{hint}</FieldDescription> : null}
+      {hint ? (
+        <FieldDescription className="field-hint" id={hintId}>
+          {hint}
+        </FieldDescription>
+      ) : null}
       <FieldError field={field} code={error} id={errorId} />
     </Field>
   );
@@ -203,12 +208,7 @@ function NumericFieldControl({
 type CalculationResult = CalculationOutput["results"][number];
 type InputErrors = CalculationOutput["inputErrors"];
 
-const VISIBLE_RESULT_ORDER: readonly ResultId[] = [
-  "work-time-equivalent",
-  "income-rate",
-  "available-margin",
-  "purchase-after-margin",
-];
+const VISIBLE_RESULT_ORDER: readonly ResultId[] = ["work-time-equivalent", "income-rate", "available-margin", "purchase-after-margin"];
 
 const RESULT_TITLES: Record<ResultId, string> = {
   "work-time-equivalent": "工作时间",
@@ -227,15 +227,17 @@ const RESULT_OUTCOMES: Record<ResultId, string> = {
 };
 
 function isInputErrorField(field: string): field is InputErrorField {
-  return field === "income"
-    || field === "workHours"
-    || field === "workDaysPerWeek"
-    || field === "workHoursPerDay"
-    || field === "fixedExpenses"
-    || field === "purchaseAmount"
-    || field === "taxBasis"
-    || field === "fixedCostCoverage"
-    || field === "purchaseIncluded";
+  return (
+    field === "income" ||
+    field === "workHours" ||
+    field === "workDaysPerWeek" ||
+    field === "workHoursPerDay" ||
+    field === "fixedExpenses" ||
+    field === "purchaseAmount" ||
+    field === "taxBasis" ||
+    field === "fixedCostCoverage" ||
+    field === "purchaseIncluded"
+  );
 }
 
 function joinChinese(items: readonly string[]): string {
@@ -253,22 +255,24 @@ function unavailableResultText(result: CalculationResult, inputErrors: InputErro
     return inputErrorText("taxBasis", "before-tax-margin-unavailable");
   }
 
-  const problemFields = result.dependencyFieldIds
-    .filter(isInputErrorField)
-    .filter((field) => inputErrors[field]);
+  const problemFields = result.dependencyFieldIds.filter(isInputErrorField).filter((field) => inputErrors[field]);
   const missingFields = problemFields.filter((field) => {
     const code = inputErrors[field];
     return code === "missing-input" || code === "tax-basis-required";
   });
   const invalidFields = problemFields.filter((field) => {
     const code = inputErrors[field];
-    return code === "invalid-input" || code === "number-too-large" || code === "zero-not-allowed"
-      || code === "out-of-range" || code === "number-too-small";
+    return (
+      code === "invalid-input" ||
+      code === "number-too-large" ||
+      code === "zero-not-allowed" ||
+      code === "out-of-range" ||
+      code === "number-too-small"
+    );
   });
   const outcome = RESULT_OUTCOMES[result.id];
-  const label = (field: InputErrorField) => field === "workHours" && basis && basis.mode !== "monthly"
-    ? "工作安排"
-    : PROBLEM_FIELD_LABELS[field];
+  const label = (field: InputErrorField) =>
+    field === "workHours" && basis && basis.mode !== "monthly" ? "工作安排" : PROBLEM_FIELD_LABELS[field];
 
   if (missingFields.length > 0 && invalidFields.length === 0) {
     if (missingFields.length === 1 && missingFields[0] === "fixedExpenses") {
@@ -312,9 +316,7 @@ export function resultText(result: CalculationResult, inputErrors: InputErrors, 
       return `按你填的月收入和工作时间，每小时收入约为 ${value} 元。`;
     case "available-margin":
       if (isZeroDecimal(value)) return "扣掉固定支出后，本月刚好没有余量。";
-      return value.startsWith("-")
-        ? `扣掉固定支出后，本月还差 ${value.slice(1)} 元。`
-        : `扣掉固定支出后，本月还剩 ${value} 元。`;
+      return value.startsWith("-") ? `扣掉固定支出后，本月还差 ${value.slice(1)} 元。` : `扣掉固定支出后，本月还剩 ${value} 元。`;
     case "purchase-after-margin":
       if (isZeroDecimal(value)) return "如果把这笔购买算进本月，买完后本月刚好没有余量。";
       return value.startsWith("-")
@@ -334,11 +336,12 @@ export function visibleResultsFor(output: CalculationOutput, optionalStarted: bo
 }
 
 function resultDetails(result: CalculationResult, taxBasis: TaxBasis | ""): string {
-  const incomeBasis = taxBasis === "after-tax"
-    ? "月收入按你选择的税后（到手）金额计算。"
-    : taxBasis === "before-tax"
-      ? "月收入按你选择的税前金额计算。"
-      : "还需要选择这个收入是税前还是到手。";
+  const incomeBasis =
+    taxBasis === "after-tax"
+      ? "月收入按你选择的税后（到手）金额计算。"
+      : taxBasis === "before-tax"
+        ? "月收入按你选择的税前金额计算。"
+        : "还需要选择这个收入是税前还是到手。";
   switch (result.id) {
     case "work-time-equivalent":
       return `先用月收入除以每月工作时间，算出每小时收入；再用购买价格除以每小时收入。${incomeBasis}`;
@@ -374,8 +377,14 @@ function ResultCard({
         <summary>怎么算出来的</summary>
         {(result.id === "work-time-equivalent" || result.id === "income-rate") && workTime.basis.conversion ? (
           <>
-            <p>按每周 {workTime.basis.days_per_week} 天、每个上班日 {workTime.basis.hours_per_day} 小时估算。{workTime.basis.conversion.formula}，月工时四舍五入保留三位小数。{workTime.workHours ? `本次按每月 ${workTime.workHours} 小时换算。` : "作息填写完整且有效后才能换算。"}</p>
-            {workTime.basis.conversion.assumptions.map((assumption) => <p key={assumption}>{assumption}</p>)}
+            <p>
+              按每周 {workTime.basis.days_per_week} 天、每个上班日 {workTime.basis.hours_per_day} 小时估算。
+              {workTime.basis.conversion.formula}，月工时四舍五入保留三位小数。
+              {workTime.workHours ? `本次按每月 ${workTime.workHours} 小时换算。` : "作息填写完整且有效后才能换算。"}
+            </p>
+            {workTime.basis.conversion.assumptions.map((assumption) => (
+              <p key={assumption}>{assumption}</p>
+            ))}
           </>
         ) : null}
         <p>{resultDetails(result, taxBasis)}</p>
@@ -384,17 +393,12 @@ function ResultCard({
   );
 }
 
-export function App({
-  initialInput,
-  comparisonMonth,
-  timeZone,
-  onBack,
-  onFavorite,
-  onAdoptMonth,
-}: AppProps) {
+export function App({ initialInput, comparisonMonth, timeZone, onBack, onFavorite, onAdoptMonth }: AppProps) {
   const initialCalendar = initialInput?.workTime?.mode === "calendar" ? initialInput.workTime : undefined;
   const [selectedTimeZone] = useState(() => timeZone ?? initialCalendar?.timeZone ?? localTimeZone());
-  const [selectedMonth] = useState(() => comparisonMonth ?? initialCalendar?.comparisonMonth ?? monthInTimeZone(new Date(), selectedTimeZone));
+  const [selectedMonth] = useState(
+    () => comparisonMonth ?? initialCalendar?.comparisonMonth ?? monthInTimeZone(new Date(), selectedTimeZone),
+  );
   const [input, setInput] = useState<DecisionInput>(() => initialInput ?? EMPTY_INPUT);
   const [submittedInput, setSubmittedInput] = useState<DecisionInput | null>(null);
   const [decision, setDecision] = useState<PurchaseDecision>({ code: "", rationale: "", reviewCondition: "" });
@@ -427,23 +431,25 @@ export function App({
   };
 
   const updateDraft = (next: DecisionInput, nextEstimates = estimatedValues) => {
-    const workTimeUnchanged = (next.workTime && input.workTime)
-      ? JSON.stringify(next.workTime) === JSON.stringify(input.workTime)
-      : next.workTime === input.workTime;
-    if (next.income === input.income
-      && next.workHours === input.workHours
-      && next.fixedExpenses === input.fixedExpenses
-      && next.purchaseAmount === input.purchaseAmount
-      && next.taxBasis === input.taxBasis
-      && next.fixedCostCoverage === input.fixedCostCoverage
-      && next.purchaseIncluded === input.purchaseIncluded
-      && next.valueExpectation === input.valueExpectation
-      && workTimeUnchanged
-      && next.evidence.income === input.evidence.income
-      && next.evidence.workHours === input.evidence.workHours
-      && next.evidence.fixedExpenses === input.evidence.fixedExpenses
-      && next.evidence.purchaseAmount === input.evidence.purchaseAmount
-      && nextEstimates === estimatedValues) return;
+    const workTimeUnchanged =
+      next.workTime && input.workTime ? JSON.stringify(next.workTime) === JSON.stringify(input.workTime) : next.workTime === input.workTime;
+    if (
+      next.income === input.income &&
+      next.workHours === input.workHours &&
+      next.fixedExpenses === input.fixedExpenses &&
+      next.purchaseAmount === input.purchaseAmount &&
+      next.taxBasis === input.taxBasis &&
+      next.fixedCostCoverage === input.fixedCostCoverage &&
+      next.purchaseIncluded === input.purchaseIncluded &&
+      next.valueExpectation === input.valueExpectation &&
+      workTimeUnchanged &&
+      next.evidence.income === input.evidence.income &&
+      next.evidence.workHours === input.evidence.workHours &&
+      next.evidence.fixedExpenses === input.evidence.fixedExpenses &&
+      next.evidence.purchaseAmount === input.evidence.purchaseAmount &&
+      nextEstimates === estimatedValues
+    )
+      return;
     const hadResultOrDecision = calculated || Boolean(decision.code || decision.rationale || decision.reviewCondition);
     favoriteRequestId.current += 1;
     setInput(next);
@@ -455,9 +461,7 @@ export function App({
   };
 
   const manualUpdate = (next: DecisionInput, changedNumeric?: NumericField) => {
-    const nextEstimates = changedNumeric
-      ? estimatesAfterEdit(estimatedValues, changedNumeric, next[changedNumeric])
-      : estimatedValues;
+    const nextEstimates = changedNumeric ? estimatesAfterEdit(estimatedValues, changedNumeric, next[changedNumeric]) : estimatedValues;
     updateDraft(next, nextEstimates);
   };
 
@@ -530,10 +534,11 @@ export function App({
   };
 
   const visibleErrors = calculated ? output.inputErrors : {};
-  const hasEstimatedValues = input.evidence.income === "estimated"
-    || input.evidence.fixedExpenses === "estimated"
-    || input.evidence.purchaseAmount === "estimated"
-    || output.workTime.basis.mode === "monthly" && input.evidence.workHours === "estimated";
+  const hasEstimatedValues =
+    input.evidence.income === "estimated" ||
+    input.evidence.fixedExpenses === "estimated" ||
+    input.evidence.purchaseAmount === "estimated" ||
+    (output.workTime.basis.mode === "monthly" && input.evidence.workHours === "estimated");
   const hasInheritedEstimates = Object.keys(estimatedValues).length > 0;
   const workTimeMode = input.workTime?.mode ?? "monthly";
   const hasScheduleFieldError = Boolean(visibleErrors.workDaysPerWeek || visibleErrors.workHoursPerDay);
@@ -542,17 +547,36 @@ export function App({
   return (
     <main className="app-shell">
       <header className="topbar">
-        {onBack ? <Button variant="ghost" type="button" onClick={onBack}>返回收入资料</Button> : <a className="brand" href="#page-title">值观</a>}
-        <Button variant="ghost" type="button" onClick={clear}>清空重填</Button>
+        {onBack ? (
+          <Button variant="ghost" type="button" onClick={onBack}>
+            返回收入资料
+          </Button>
+        ) : (
+          <a className="brand" href="#page-title">
+            值观
+          </a>
+        )}
+        <Button variant="ghost" type="button" onClick={clear}>
+          清空重填
+        </Button>
       </header>
 
       <section className="intro" aria-labelledby="page-title">
-        <h1 id="page-title" tabIndex={-1}>这次购买要花多少工作时间？</h1>
-        <p>{initialInput ? "月收入和本月作息沿用已保存资料。这一页只手动计算工作时间。价格和类别的一句话识别在「讨论这笔购买」。" : "填写收入、工作时间和购买价格，计算这笔钱相当于多少工作时间。"}</p>
+        <h1 id="page-title" tabIndex={-1}>
+          这次购买要花多少工作时间？
+        </h1>
+        <p>
+          {initialInput
+            ? "月收入和本月作息沿用已保存资料。这一页只手动计算工作时间。价格和类别的一句话识别在「讨论这笔购买」。"
+            : "填写收入、工作时间和购买价格，计算这笔钱相当于多少工作时间。"}
+        </p>
       </section>
 
       {initialInput ? (
-        <p className="field-hint purchase-profile-context">沿用每月到手收入 {input.income || "—"} 元 · {selectedMonth} {input.workTime?.mode === "unselected" ? "工作时间待确认" : "作息估算"} · {selectedTimeZone}</p>
+        <p className="field-hint purchase-profile-context">
+          沿用每月到手收入 {input.income || "—"} 元 · {selectedMonth}{" "}
+          {input.workTime?.mode === "unselected" ? "工作时间待确认" : "作息估算"} · {selectedTimeZone}
+        </p>
       ) : null}
 
       <form className="card form" onSubmit={submit} noValidate autoComplete="off">
@@ -561,18 +585,46 @@ export function App({
           <p>收入和作息只用于这次计算，不会写回已保存资料；金额单位为人民币。</p>
         </div>
         <div className="field-grid">
-          {!initialInput ? <NumericFieldControl field="income" input={input} error={visibleErrors.income} onChange={(value) => updateNumericField("income", value)} /> : null}
-          <NumericFieldControl field="purchaseAmount" input={input} error={visibleErrors.purchaseAmount} onChange={(value) => updateNumericField("purchaseAmount", value)} />
+          {!initialInput ? (
+            <NumericFieldControl
+              field="income"
+              input={input}
+              error={visibleErrors.income}
+              onChange={(value) => updateNumericField("income", value)}
+            />
+          ) : null}
+          <NumericFieldControl
+            field="purchaseAmount"
+            input={input}
+            error={visibleErrors.purchaseAmount}
+            onChange={(value) => updateNumericField("purchaseAmount", value)}
+          />
         </div>
 
         <details className="optional-inputs">
           <summary>详细修改这次的比较条件</summary>
           <div className="optional-content">
-            {initialInput ? <NumericFieldControl field="income" input={input} error={visibleErrors.income} onChange={(value) => updateNumericField("income", value)} /> : null}
+            {initialInput ? (
+              <NumericFieldControl
+                field="income"
+                input={input}
+                error={visibleErrors.income}
+                onChange={(value) => updateNumericField("income", value)}
+              />
+            ) : null}
             <Field className="field" data-invalid={visibleErrors.taxBasis ? true : undefined}>
               <FieldLabel htmlFor="tax-basis">收入类型</FieldLabel>
-              <Select name="tax-basis" value={input.taxBasis} onValueChange={(value) => manualUpdate({ ...input, taxBasis: value === "unset" ? "" : value as TaxBasis })}>
-                <SelectTrigger id="tax-basis" className="w-full" aria-invalid={visibleErrors.taxBasis ? "true" : undefined} aria-describedby={visibleErrors.taxBasis ? "tax-basis-error" : undefined}>
+              <Select
+                name="tax-basis"
+                value={input.taxBasis}
+                onValueChange={(value) => manualUpdate({ ...input, taxBasis: value === "unset" ? "" : (value as TaxBasis) })}
+              >
+                <SelectTrigger
+                  id="tax-basis"
+                  className="w-full"
+                  aria-invalid={visibleErrors.taxBasis ? "true" : undefined}
+                  aria-describedby={visibleErrors.taxBasis ? "tax-basis-error" : undefined}
+                >
                   <SelectValue placeholder="尚未确认" />
                 </SelectTrigger>
                 <SelectContent>
@@ -584,13 +636,24 @@ export function App({
               <FieldError field="taxBasis" code={visibleErrors.taxBasis} id="tax-basis-error" />
             </Field>
 
-            <fieldset className="work-time-inputs" aria-invalid={visibleErrors.workHours ? "true" : undefined} aria-describedby="work-time-hint">
+            <fieldset
+              className="work-time-inputs"
+              aria-invalid={visibleErrors.workHours ? "true" : undefined}
+              aria-describedby="work-time-hint"
+            >
               <legend>仅调整这次购买的工作时间</legend>
-              <p className="field-hint" id="work-time-hint">更改只影响这次试算，不会修改收入资料。按每周作息估算会用全年平均月工时。</p>
-              <RadioGroup name="work-time-mode" value={workTimeMode} onValueChange={(mode) => {
-                if (mode === "calendar" && initialCalendar) manualUpdate({ ...input, workHours: "", workTime: initialCalendar });
-                else if (mode === "five-day" || mode === "six-day" || mode === "custom" || mode === "monthly") manualUpdate(updateWorkTimeMode(input, mode), "workHours");
-              }}>
+              <p className="field-hint" id="work-time-hint">
+                更改只影响这次试算，不会修改收入资料。按每周作息估算会用全年平均月工时。
+              </p>
+              <RadioGroup
+                name="work-time-mode"
+                value={workTimeMode}
+                onValueChange={(mode) => {
+                  if (mode === "calendar" && initialCalendar) manualUpdate({ ...input, workHours: "", workTime: initialCalendar });
+                  else if (mode === "five-day" || mode === "six-day" || mode === "custom" || mode === "monthly")
+                    manualUpdate(updateWorkTimeMode(input, mode), "workHours");
+                }}
+              >
                 {initialCalendar ? (
                   <label className="work-time-manual" htmlFor="work-time-calendar">
                     <RadioGroupItem id="work-time-calendar" value="calendar" />
@@ -598,11 +661,13 @@ export function App({
                   </label>
                 ) : null}
                 <div className="work-time-options">
-                  {([
-                    ["five-day", "每周 5 天，每天 8 小时"],
-                    ["six-day", "每周 6 天，每天 8 小时"],
-                    ["custom", "自定义每周作息"],
-                  ] as const).map(([mode, label]) => (
+                  {(
+                    [
+                      ["five-day", "每周 5 天，每天 8 小时"],
+                      ["six-day", "每周 6 天，每天 8 小时"],
+                      ["custom", "自定义每周作息"],
+                    ] as const
+                  ).map(([mode, label]) => (
                     <label key={mode} htmlFor={`work-time-${mode}`}>
                       <RadioGroupItem id={`work-time-${mode}`} value={mode} />
                       {label}
@@ -616,38 +681,88 @@ export function App({
               </RadioGroup>
               {workTimeMode === "custom" ? (
                 <div className="field-grid work-time-custom">
-                  <NumericFieldControl field="workDaysPerWeek" input={input} error={visibleErrors.workDaysPerWeek} hint="可以填小数，例如大小周填 5.5。" onChange={(value) => manualUpdate(updateNumeric(input, "workDaysPerWeek", value))} />
-                  <NumericFieldControl field="workHoursPerDay" input={input} error={visibleErrors.workHoursPerDay} hint="包含经常性加班，不含通勤和休息。" onChange={(value) => manualUpdate(updateNumeric(input, "workHoursPerDay", value))} />
+                  <NumericFieldControl
+                    field="workDaysPerWeek"
+                    input={input}
+                    error={visibleErrors.workDaysPerWeek}
+                    hint="可以填小数，例如大小周填 5.5。"
+                    onChange={(value) => manualUpdate(updateNumeric(input, "workDaysPerWeek", value))}
+                  />
+                  <NumericFieldControl
+                    field="workHoursPerDay"
+                    input={input}
+                    error={visibleErrors.workHoursPerDay}
+                    hint="包含经常性加班，不含通勤和休息。"
+                    onChange={(value) => manualUpdate(updateNumeric(input, "workHoursPerDay", value))}
+                  />
                 </div>
               ) : null}
               {workTimeMode === "monthly" ? (
                 <div className="work-time-custom">
-                  <NumericFieldControl field="workHours" input={input} error={visibleErrors.workHours} onChange={(value) => manualUpdate(updateNumeric(input, "workHours", value), "workHours")} />
+                  <NumericFieldControl
+                    field="workHours"
+                    input={input}
+                    error={visibleErrors.workHours}
+                    onChange={(value) => manualUpdate(updateNumeric(input, "workHours", value), "workHours")}
+                  />
                 </div>
               ) : null}
               {workTimeMode !== "monthly" && visibleErrors.workHours && !hasScheduleFieldError ? (
-                <span className="error" id="work-time-error" role="alert">{workTimeMode === "unselected" ? "选一下平时作息，或直接填写每月工作小时数。" : inputErrorText("workHours", visibleErrors.workHours)}</span>
+                <span className="error" id="work-time-error" role="alert">
+                  {workTimeMode === "unselected"
+                    ? "选一下平时作息，或直接填写每月工作小时数。"
+                    : inputErrorText("workHours", visibleErrors.workHours)}
+                </span>
               ) : null}
-              {workTimeMode === "calendar" ? <p className="field-hint">按已保存的当月日历工作秒数估算；系统不会把排班或例外发送给对话服务。</p> : null}
-              {output.workTime.basis.conversion ? <p className="field-hint work-time-note">按平均作息估算，不代表本月实际出勤。包含经常性加班，不含通勤和休息。</p> : null}
+              {workTimeMode === "calendar" ? (
+                <p className="field-hint">按已保存的当月日历工作秒数估算；系统不会把排班或例外发送给对话服务。</p>
+              ) : null}
+              {output.workTime.basis.conversion ? (
+                <p className="field-hint work-time-note">按平均作息估算，不代表本月实际出勤。包含经常性加班，不含通勤和休息。</p>
+              ) : null}
             </fieldset>
 
             <div className="check-row">
-              <Checkbox id="purchase-approximate" checked={approximateInput} aria-describedby={hasInheritedEstimates ? "purchase-estimate-hint" : undefined} onCheckedChange={(checked) => changeApproximatePreference(checked === true)} />
+              <Checkbox
+                id="purchase-approximate"
+                checked={approximateInput}
+                aria-describedby={hasInheritedEstimates ? "purchase-estimate-hint" : undefined}
+                onCheckedChange={(checked) => changeApproximatePreference(checked === true)}
+              />
               <label htmlFor="purchase-approximate">我填写的数字里有大概数</label>
             </div>
-            {hasInheritedEstimates ? <p className="field-hint" id="purchase-estimate-hint">原有逐项标记的大概数仍按估算；填写更准确的数值后可重新确认。</p> : null}
+            {hasInheritedEstimates ? (
+              <p className="field-hint" id="purchase-estimate-hint">
+                原有逐项标记的大概数仍按估算；填写更准确的数值后可重新确认。
+              </p>
+            ) : null}
           </div>
         </details>
 
         <details className="optional-inputs" open={marginRequested} onToggle={(event) => setMarginRequested(event.currentTarget.open)}>
           <summary>还想看买完后，这个月剩多少？（可选）</summary>
           <div className="optional-content">
-            <NumericFieldControl field="fixedExpenses" input={input} error={visibleErrors.fixedExpenses} hint="没有固定支出可以填 0。" onChange={(value) => updateNumericField("fixedExpenses", value)} />
+            <NumericFieldControl
+              field="fixedExpenses"
+              input={input}
+              error={visibleErrors.fixedExpenses}
+              hint="没有固定支出可以填 0。"
+              onChange={(value) => updateNumericField("fixedExpenses", value)}
+            />
             <Field className="field" data-invalid={visibleErrors.fixedCostCoverage ? true : undefined}>
               <FieldLabel htmlFor="fixed-cost-coverage">固定支出范围</FieldLabel>
-              <Select value={input.fixedCostCoverage} onValueChange={(value) => manualUpdate({ ...input, fixedCostCoverage: value === "unset" ? "" : value as DecisionInput["fixedCostCoverage"] })}>
-                <SelectTrigger id="fixed-cost-coverage" className="w-full" aria-invalid={visibleErrors.fixedCostCoverage ? "true" : undefined} aria-describedby={visibleErrors.fixedCostCoverage ? "fixed-cost-coverage-error" : undefined}>
+              <Select
+                value={input.fixedCostCoverage}
+                onValueChange={(value) =>
+                  manualUpdate({ ...input, fixedCostCoverage: value === "unset" ? "" : (value as DecisionInput["fixedCostCoverage"]) })
+                }
+              >
+                <SelectTrigger
+                  id="fixed-cost-coverage"
+                  className="w-full"
+                  aria-invalid={visibleErrors.fixedCostCoverage ? "true" : undefined}
+                  aria-describedby={visibleErrors.fixedCostCoverage ? "fixed-cost-coverage-error" : undefined}
+                >
                   <SelectValue placeholder="尚未确认" />
                 </SelectTrigger>
                 <SelectContent>
@@ -661,8 +776,18 @@ export function App({
             </Field>
             <Field className="field" data-invalid={visibleErrors.purchaseIncluded ? true : undefined}>
               <FieldLabel htmlFor="purchase-included">本月是否付款</FieldLabel>
-              <Select value={input.purchaseIncluded} onValueChange={(value) => manualUpdate({ ...input, purchaseIncluded: value === "unset" ? "" : value as DecisionInput["purchaseIncluded"] })}>
-                <SelectTrigger id="purchase-included" className="w-full" aria-invalid={visibleErrors.purchaseIncluded ? "true" : undefined} aria-describedby={visibleErrors.purchaseIncluded ? "purchase-included-error" : undefined}>
+              <Select
+                value={input.purchaseIncluded}
+                onValueChange={(value) =>
+                  manualUpdate({ ...input, purchaseIncluded: value === "unset" ? "" : (value as DecisionInput["purchaseIncluded"]) })
+                }
+              >
+                <SelectTrigger
+                  id="purchase-included"
+                  className="w-full"
+                  aria-invalid={visibleErrors.purchaseIncluded ? "true" : undefined}
+                  aria-describedby={visibleErrors.purchaseIncluded ? "purchase-included-error" : undefined}
+                >
                   <SelectValue placeholder="尚未确认" />
                 </SelectTrigger>
                 <SelectContent>
@@ -675,8 +800,16 @@ export function App({
             </Field>
             <Field className="field field-wide">
               <FieldLabel htmlFor="value-expectation">你希望它带来什么？（可选）</FieldLabel>
-              <Textarea id="value-expectation" rows={2} value={input.valueExpectation} aria-describedby="value-expectation-hint" onChange={({ currentTarget: { value } }) => manualUpdate({ ...input, valueExpectation: value })} />
-              <FieldDescription className="field-hint" id="value-expectation-hint">不参与计算，只帮你记住当时的期待。</FieldDescription>
+              <Textarea
+                id="value-expectation"
+                rows={2}
+                value={input.valueExpectation}
+                aria-describedby="value-expectation-hint"
+                onChange={({ currentTarget: { value } }) => manualUpdate({ ...input, valueExpectation: value })}
+              />
+              <FieldDescription className="field-hint" id="value-expectation-hint">
+                不参与计算，只帮你记住当时的期待。
+              </FieldDescription>
             </Field>
           </div>
         </details>
@@ -684,19 +817,37 @@ export function App({
         <Button type="submit">确认并查看结果</Button>
       </form>
 
-      {draftNotice ? <p className="draft-notice" role="status">{draftNotice}</p> : null}
+      {draftNotice ? (
+        <p className="draft-notice" role="status">
+          {draftNotice}
+        </p>
+      ) : null}
 
       {calculated ? (
         <section className="results-section" aria-labelledby="results-title">
-          <h2 id="results-title" ref={resultHeadingRef} tabIndex={-1}>结果</h2>
+          <h2 id="results-title" ref={resultHeadingRef} tabIndex={-1}>
+            结果
+          </h2>
           <div className="result-grid">
             {visibleResults.map((result) => (
-              <ResultCard key={result.id} result={result} taxBasis={input.taxBasis} inputErrors={output.inputErrors} workTime={output.workTime} />
+              <ResultCard
+                key={result.id}
+                result={result}
+                taxBasis={input.taxBasis}
+                inputErrors={output.inputErrors}
+                workTime={output.workTime}
+              />
             ))}
           </div>
           <div className="result-notes">
             {hasAvailableResult ? (
-            <p>{hasEstimatedValues ? "你填写的数字里有大概数，相关结果也是大概值。" : output.workTime.evidence === "estimated" ? "工作时间和每小时收入按计划作息估算，不代表本月实际出勤。" : "按你刚刚确认的数字计算。"}</p>
+              <p>
+                {hasEstimatedValues
+                  ? "你填写的数字里有大概数，相关结果也是大概值。"
+                  : output.workTime.evidence === "estimated"
+                    ? "工作时间和每小时收入按计划作息估算，不代表本月实际出勤。"
+                    : "按你刚刚确认的数字计算。"}
+              </p>
             ) : null}
             <p>这里只根据你这次填写的数字计算，不是完整账本，也不会替你决定要不要买。</p>
           </div>
@@ -706,11 +857,17 @@ export function App({
       {calculated ? (
         <section className="card decision-card" aria-labelledby="decision-title">
           <h2 id="decision-title">你准备怎么做？</h2>
-          <RadioGroup className="decision-options" name="decision" value={decision.code} aria-labelledby="decision-title" onValueChange={(code) => {
-            favoriteRequestId.current += 1;
-            setFavoriteState("idle");
-            setDecision((current) => ({ ...current, code: code as PurchaseDecisionCode }));
-          }}>
+          <RadioGroup
+            className="decision-options"
+            name="decision"
+            value={decision.code}
+            aria-labelledby="decision-title"
+            onValueChange={(code) => {
+              favoriteRequestId.current += 1;
+              setFavoriteState("idle");
+              setDecision((current) => ({ ...current, code: code as PurchaseDecisionCode }));
+            }}
+          >
             {DECISION_OPTIONS.map((option) => (
               <label key={option.code} htmlFor={`decision-${option.code}`}>
                 <RadioGroupItem id={`decision-${option.code}`} value={option.code} />
@@ -720,24 +877,49 @@ export function App({
           </RadioGroup>
           <Field className="field field-wide">
             <FieldLabel htmlFor="decision-rationale">想记下原因吗？（可选）</FieldLabel>
-            <Textarea id="decision-rationale" rows={2} value={decision.rationale} aria-describedby="decision-rationale-hint" onChange={({ currentTarget: { value } }) => { favoriteRequestId.current += 1; setFavoriteState("idle"); setDecision((current) => ({ ...current, rationale: value })); }} />
-            <FieldDescription className="field-hint" id="decision-rationale-hint">这段话不参与计算。</FieldDescription>
+            <Textarea
+              id="decision-rationale"
+              rows={2}
+              value={decision.rationale}
+              aria-describedby="decision-rationale-hint"
+              onChange={({ currentTarget: { value } }) => {
+                favoriteRequestId.current += 1;
+                setFavoriteState("idle");
+                setDecision((current) => ({ ...current, rationale: value }));
+              }}
+            />
+            <FieldDescription className="field-hint" id="decision-rationale-hint">
+              这段话不参与计算。
+            </FieldDescription>
           </Field>
           {onFavorite ? (
             <>
-              <Button variant="outline" type="button" disabled={favoriteState === "saving" || favoriteState === "saved"} onClick={() => void favorite()}>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={favoriteState === "saving" || favoriteState === "saved"}
+                onClick={() => void favorite()}
+              >
                 {favoriteState === "saving" ? "正在收藏…" : favoriteState === "saved" ? "已加入收藏" : "收藏这次结果"}
               </Button>
-              {favoriteState === "error" ? <p className="error" role="alert">收藏没有保存成功，请检查后重试。</p> : null}
+              {favoriteState === "error" ? (
+                <p className="error" role="alert">
+                  收藏没有保存成功，请检查后重试。
+                </p>
+              ) : null}
             </>
           ) : null}
-          <Button variant="outline" type="button" onClick={downloadCurrentSnapshot}>下载这次记录</Button>
+          <Button variant="outline" type="button" onClick={downloadCurrentSnapshot}>
+            下载这次记录
+          </Button>
         </section>
       ) : null}
 
       {monthNoticeVisible ? (
         <section className="draft-notice" role="status">
-          <p>当前已进入 {currentMonth()}，这份草稿仍按 {selectedMonth} 计算。旧月结果不会标成新月结果。</p>
+          <p>
+            当前已进入 {currentMonth()}，这份草稿仍按 {selectedMonth} 计算。旧月结果不会标成新月结果。
+          </p>
           <Button variant="outline" type="button" onClick={adoptCurrentMonth}>
             {onAdoptMonth ? `采用 ${currentMonth()} 并重新计算` : "返回收入资料后用新月份重新打开"}
           </Button>
@@ -745,8 +927,13 @@ export function App({
       ) : null}
 
       <footer className="footer">
-        <p>购买试算留在本地；主动保存的收入资料与收藏只保存在此浏览器，清除浏览器数据可能丢失。未收藏的购买草稿在离开或刷新后不保留。导出、恢复或删除资料，请返回收入资料，展开“调整收入与作息”中的“备份与删除”。</p>
-        <p>这一页的计算留在本地，不调用模型。一句话识别在「讨论这笔购买」，由 DeepSeek 处理，确认前不会发送。清空重填不会删除已保存的收入资料。</p>
+        <p>
+          购买试算留在本地；主动保存的收入资料与收藏只保存在此浏览器，清除浏览器数据可能丢失。未收藏的购买草稿在离开或刷新后不保留。导出、恢复或删除资料，请返回收入资料，展开“调整收入与作息”中的“备份与删除”。
+        </p>
+        <p>
+          这一页的计算留在本地，不调用模型。一句话识别在「讨论这笔购买」，由 DeepSeek
+          处理，确认前不会发送。清空重填不会删除已保存的收入资料。
+        </p>
       </footer>
     </main>
   );

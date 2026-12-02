@@ -55,11 +55,7 @@ export function parsePurchaseFields(value: unknown): PurchaseFields | null {
   };
 }
 
-export function parsePersonaOutput(
-  value: unknown,
-  expectedPersonaId: string,
-  stance: "ordinary" | "pushback",
-): PersonaModelOutput | null {
+export function parsePersonaOutput(value: unknown, expectedPersonaId: string, stance: "ordinary" | "pushback"): PersonaModelOutput | null {
   if (!isRecord(value)) return null;
   if (value.personaId !== expectedPersonaId) return null;
   const points = stringList(value.points);

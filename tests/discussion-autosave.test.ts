@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  bindDiscussionSaveFlush,
-  createDiscussionLeaveFlush,
-  createDiscussionSaveGate,
-} from "../src/domain/discussion-autosave";
+import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate } from "../src/domain/discussion-autosave";
 
 function pendingSaver() {
   let callback: (() => void) | null = null;

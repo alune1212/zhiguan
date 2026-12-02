@@ -118,7 +118,9 @@ describe("discussion page save", () => {
   it.each(["persona", "synthesis"])("%s 请求发现主机变更后，保留表单并仅在重新确认后发送", async (changedAt) => {
     const posts: { path: string; host: string | null }[] = [];
     let reportChange: () => void = () => {};
-    const changed = new Promise<void>((resolve) => { reportChange = resolve; });
+    const changed = new Promise<void>((resolve) => {
+      reportChange = resolve;
+    });
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       const provider = { provider: "DeepSeek", host: "old.invalid", available: true };
       if (path === "/api/provider") return Response.json(provider);
@@ -130,9 +132,19 @@ describe("discussion page save", () => {
         return Response.json({ error: "provider_changed", provider: { ...provider, host: "new.invalid" } }, { status: 409 });
       }
       if (path === "/api/discussion/persona") {
-        return Response.json({ personaId: persona.id, points: ["先看用途"], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
+        return Response.json({
+          personaId: persona.id,
+          points: ["先看用途"],
+          ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}),
+        });
       }
-      return Response.json({ leaning: "lean-wait", reasons: ["先看用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+      return Response.json({
+        leaning: "lean-wait",
+        reasons: ["先看用途"],
+        risks: ["可能闲置"],
+        changeConditions: ["如果现有设备坏了就买"],
+        disagreements: [],
+      });
     });
     vi.stubGlobal("fetch", request);
     const view = mount();
@@ -144,7 +156,9 @@ describe("discussion page save", () => {
     await act(async () => press("确认发送"));
     // 先完成正常返回的人物，再让同轮其他人物或综合报告主机变更。
     await settle();
-    await act(async () => { reportChange(); });
+    await act(async () => {
+      reportChange();
+    });
     expect(posts.length).toBeGreaterThan(0);
     expect(posts.every((post) => post.host === "old.invalid")).toBe(true);
     expect(posts.some((post) => post.path === "/api/discussion/synthesis")).toBe(changedAt === "synthesis");
@@ -194,9 +208,19 @@ describe("discussion page save", () => {
       }
       if (path.endsWith("/persona")) {
         const { persona } = JSON.parse(String(init?.body));
-        return Response.json({ personaId: persona.id, points: ["先用现有工具"], ...(persona.stance === "pushback" ? { pushback: "可以等等" } : {}) });
+        return Response.json({
+          personaId: persona.id,
+          points: ["先用现有工具"],
+          ...(persona.stance === "pushback" ? { pushback: "可以等等" } : {}),
+        });
       }
-      return Response.json({ leaning: "lean-wait", reasons: ["先确认用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+      return Response.json({
+        leaning: "lean-wait",
+        reasons: ["先确认用途"],
+        risks: ["可能闲置"],
+        changeConditions: ["如果现有设备坏了就买"],
+        disagreements: [],
+      });
     });
     const view = mount();
     roots.push(view);
@@ -235,9 +259,19 @@ describe("discussion page save", () => {
           secondRoundAttempts.push({ body: raw, host: new Headers(init?.headers).get("X-Zhiguan-Provider-Host") });
           if (secondRoundAttempts.length === 1) return new Response(null, { status: 503 });
         }
-        return Response.json({ personaId: persona.id, points: [firstSpeech], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
+        return Response.json({
+          personaId: persona.id,
+          points: [firstSpeech],
+          ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}),
+        });
       }
-      return Response.json({ leaning: "lean-wait", reasons: ["先看用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+      return Response.json({
+        leaning: "lean-wait",
+        reasons: ["先看用途"],
+        risks: ["可能闲置"],
+        changeConditions: ["如果现有设备坏了就买"],
+        disagreements: [],
+      });
     });
     vi.stubGlobal("fetch", request);
     const view = mount();
@@ -269,13 +303,19 @@ describe("discussion page save", () => {
 
   it.each(["卸载", "pagehide"])("人物发言返回前%s，停止后续综合和保存", async (event) => {
     let finish: () => void = () => {};
-    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === "/api/provider") return Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true });
       if (path === "/api/discussion/persona") {
         const { persona } = JSON.parse(String(init?.body));
         await pending;
-        return Response.json({ personaId: persona.id, points: ["先看用途"], ...(persona.stance === "pushback" ? { pushback: "可以再等等" } : {}) });
+        return Response.json({
+          personaId: persona.id,
+          points: ["先看用途"],
+          ...(persona.stance === "pushback" ? { pushback: "可以再等等" } : {}),
+        });
       }
       return new Response(null, { status: 503 });
     });
@@ -290,7 +330,9 @@ describe("discussion page save", () => {
       view.unmount();
       roots.pop();
     } else {
-      await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+      await act(async () => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
     }
     finish();
     await settle();
@@ -495,9 +537,10 @@ describe("discussion page save", () => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: () => new Promise((resolve) => {
-          release = resolve;
-        }),
+        request: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
       },
     });
     const deleteButton = [...document.querySelectorAll("button")].find((button) => button.textContent === "删除这条讨论");
@@ -612,9 +655,10 @@ describe("discussion page save", () => {
     Object.defineProperty(navigator, "locks", {
       configurable: true,
       value: {
-        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) => new Promise((resolve, reject) => {
-          finishDelete = () => Promise.resolve(callback()).then(resolve, reject);
-        }),
+        request: (_name: string, _options: unknown, callback: () => Promise<unknown>) =>
+          new Promise((resolve, reject) => {
+            finishDelete = () => Promise.resolve(callback()).then(resolve, reject);
+          }),
       },
     });
     await act(async () => {

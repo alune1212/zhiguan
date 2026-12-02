@@ -27,7 +27,7 @@ it("从 TS 语法树识别别名、重导出、类型引用和动态导入的分
     write("src/domain/local-storage.ts", "export type Adapter = string;");
     write("server/io.ts", 'export type { Adapter } from "../src/domain/local-storage";');
     write("src/components/widget.tsx", 'import type { A } from "@/domain/a";');
-    write("src/app/page.tsx", 'export const load = () => import(`../../server/api`);');
+    write("src/app/page.tsx", "export const load = () => import(`../../server/api`);");
     write("src/app/fs.ts", 'import type { Stats } from "node:fs";');
     const result = check();
     expect(result.status).toBe(1);

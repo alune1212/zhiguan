@@ -2,20 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { holdingSuggestionFor, reasonBlocksPreview } from "../src/domain/categories";
 import { calculateDecision } from "../src/domain/calculation";
-import {
-  DEFAULT_PERSONAS,
-  defaultPersonas,
-  personaProblems,
-} from "../src/domain/personas";
+import { DEFAULT_PERSONAS, defaultPersonas, personaProblems } from "../src/domain/personas";
 import { buildFactCard, factCardForModel, isFactCard, type FactCard } from "../src/domain/fact-card";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
-import {
-  checkSentence,
-  checkSpeech,
-  parseChineseInteger,
-  sentenceNote,
-  usableText,
-} from "../src/domain/speech-check";
+import { checkSentence, checkSpeech, parseChineseInteger, sentenceNote, usableText } from "../src/domain/speech-check";
 import {
   PERSONA_INSTRUCTION,
   PROVIDER_NAME,
@@ -106,13 +96,24 @@ describe("purchase fact card", () => {
       otherSavings: { amount: "900", evidence: "estimated" },
     });
     const keys = [
-      "monthlyIncome", "hourlyIncome", "workdayIncome", "workTimeEquivalent", "availableMargin",
-      "purchaseAfterMargin", "perUseCost", "holdingDailyCost", "emergencyFund", "otherSavings",
-      "purchasePrice", "frequencyCount", "holdingDays",
+      "monthlyIncome",
+      "hourlyIncome",
+      "workdayIncome",
+      "workTimeEquivalent",
+      "availableMargin",
+      "purchaseAfterMargin",
+      "perUseCost",
+      "holdingDailyCost",
+      "emergencyFund",
+      "otherSavings",
+      "purchasePrice",
+      "frequencyCount",
+      "holdingDays",
     ] as const;
     const optional = new Set<string>(["emergencyFund", "otherSavings", "frequencyCount", "holdingDays"]);
     const extended = {
-      ...card, extra: true,
+      ...card,
+      extra: true,
       purchasePrice: { ...card.purchasePrice, extra: true, exact: { ...card.purchasePrice.exact!, extra: true } },
     };
     const projected = factCardForModel(extended);
@@ -165,17 +166,19 @@ describe("purchase fact card", () => {
   });
 
   it("does not build a card for an invalid price", () => {
-    expect(buildFactCard({
-      profile: profile(),
-      now,
-      price: "0",
-      priceEvidence: "user-confirmed",
-      frequency: null,
-      holdingDays: null,
-      fixedExpenses: null,
-      emergencyFund: null,
-      otherSavings: null,
-    }).ok).toBe(false);
+    expect(
+      buildFactCard({
+        profile: profile(),
+        now,
+        price: "0",
+        priceEvidence: "user-confirmed",
+        frequency: null,
+        holdingDays: null,
+        fixedExpenses: null,
+        emergencyFund: null,
+        otherSavings: null,
+      }).ok,
+    ).toBe(false);
   });
 });
 
@@ -218,9 +221,13 @@ describe("citation and leaning checks", () => {
     expect(usableText(checked)).toBe("相当于 16.00 小时");
     expect(sentenceNote(checked[0]!)).toContain("这句里的数字对不上事实卡，不参与后续讨论");
     expect(sentenceNote(checked[2]!)).toContain("这句可能在施压");
-    expect(JSON.stringify(synthesisPayload(cardFor(), "家电", "旧的坏了", defaultPersonas(), [
-      { personaId: "family", name: "家人", text: usableText(checked) },
-    ]))).not.toContain("两万");
+    expect(
+      JSON.stringify(
+        synthesisPayload(cardFor(), "家电", "旧的坏了", defaultPersonas(), [
+          { personaId: "family", name: "家人", text: usableText(checked) },
+        ]),
+      ),
+    ).not.toContain("两万");
   });
 
   it("only exposes the five leaning wordings", () => {
@@ -230,30 +237,36 @@ describe("citation and leaning checks", () => {
     expect(leaningWording("lean-adjust")).toBe("更倾向先换个条件");
     expect(leaningWording("unclear")).toBe("这轮没有形成倾向");
     expect(leaningWording("应该买")).toBeNull();
-    expect(parseSynthesisOutput({
-      leaning: "lean-wait",
-      reasons: ["再看一次"],
-      risks: ["可能用不上"],
-      changeConditions: ["随便"],
-      disagreements: ["还没对齐"],
-    })).toBeNull();
-    expect(parseSynthesisOutput({
-      leaning: "lean-wait",
-      reasons: ["再看一次"],
-      risks: ["可能用不上"],
-      changeConditions: ["随便", "如果余量够就等"],
-      disagreements: ["还没对齐"],
-    })?.changeConditions).toEqual(["随便", "如果余量够就等"]);
+    expect(
+      parseSynthesisOutput({
+        leaning: "lean-wait",
+        reasons: ["再看一次"],
+        risks: ["可能用不上"],
+        changeConditions: ["随便"],
+        disagreements: ["还没对齐"],
+      }),
+    ).toBeNull();
+    expect(
+      parseSynthesisOutput({
+        leaning: "lean-wait",
+        reasons: ["再看一次"],
+        risks: ["可能用不上"],
+        changeConditions: ["随便", "如果余量够就等"],
+        disagreements: ["还没对齐"],
+      })?.changeConditions,
+    ).toEqual(["随便", "如果余量够就等"]);
     expect(parsePersonaOutput({ personaId: "future-self", points: ["先等"] }, "future-self", "pushback")).toBeNull();
     expect(parsePersonaOutput({ personaId: "family", points: ["先看余量"], pushback: "别买" }, "family", "ordinary")).toBeNull();
     expect(parsePersonaOutput({ personaId: "family", points: ["先看余量"] }, "family", "ordinary")?.pushback).toBeNull();
-    expect(Object.values({
-      "lean-buy": leaningWording("lean-buy"),
-      "lean-wait": leaningWording("lean-wait"),
-      "lean-skip": leaningWording("lean-skip"),
-      "lean-adjust": leaningWording("lean-adjust"),
-      unclear: leaningWording("unclear"),
-    })).toEqual(["更倾向现在买", "更倾向再等等", "更倾向这次先不买", "更倾向先换个条件", "这轮没有形成倾向"]);
+    expect(
+      Object.values({
+        "lean-buy": leaningWording("lean-buy"),
+        "lean-wait": leaningWording("lean-wait"),
+        "lean-skip": leaningWording("lean-skip"),
+        "lean-adjust": leaningWording("lean-adjust"),
+        unclear: leaningWording("unclear"),
+      }),
+    ).toEqual(["更倾向现在买", "更倾向再等等", "更倾向这次先不买", "更倾向先换个条件", "这轮没有形成倾向"]);
   });
 });
 
@@ -309,49 +322,59 @@ describe("discussion payloads", () => {
 
   it("blocks preview until price, category, reason and a dissenter are ready", () => {
     const personas = defaultPersonas();
-    expect(previewProblems({
-      priceReady: false,
-      category: "家电",
-      categoryPending: false,
-      reason: "旧的坏了",
-      parsedItem: null,
-      personas,
-    }).length).toBeGreaterThan(0);
+    expect(
+      previewProblems({
+        priceReady: false,
+        category: "家电",
+        categoryPending: false,
+        reason: "旧的坏了",
+        parsedItem: null,
+        personas,
+      }).length,
+    ).toBeGreaterThan(0);
     expect(reasonBlocksPreview("想买：吸尘器", "吸尘器")).toBe(true);
     expect(reasonBlocksPreview("吸尘器", "吸尘器")).toBe(true);
     expect(reasonBlocksPreview("旧的坏了", "吸尘器")).toBe(false);
     expect(reasonBlocksPreview("吸尘器", null)).toBe(false);
-    expect(previewProblems({
-      priceReady: true,
-      category: "家电",
-      categoryPending: true,
-      reason: "旧的坏了",
-      parsedItem: null,
-      personas,
-    }).join("")).toContain("类别");
-    const withoutPushback = personas.map((persona) => persona.stance === "pushback" ? { ...persona, enabled: false } : persona);
+    expect(
+      previewProblems({
+        priceReady: true,
+        category: "家电",
+        categoryPending: true,
+        reason: "旧的坏了",
+        parsedItem: null,
+        personas,
+      }).join(""),
+    ).toContain("类别");
+    const withoutPushback = personas.map((persona) => (persona.stance === "pushback" ? { ...persona, enabled: false } : persona));
     expect(personaProblems(withoutPushback).join("")).toContain("反对");
-    expect(discussionIsComplete({
-      synthesisShown: false,
-      serviceAvailable: true,
-      personaFailed: false,
-      synthesisFailed: false,
-      hasDecision: true,
-    })).toBe(false);
-    expect(discussionIsComplete({
-      synthesisShown: true,
-      serviceAvailable: true,
-      personaFailed: false,
-      synthesisFailed: false,
-      hasDecision: false,
-    })).toBe(true);
-    expect(discussionIsComplete({
-      synthesisShown: false,
-      serviceAvailable: false,
-      personaFailed: false,
-      synthesisFailed: false,
-      hasDecision: true,
-    })).toBe(true);
+    expect(
+      discussionIsComplete({
+        synthesisShown: false,
+        serviceAvailable: true,
+        personaFailed: false,
+        synthesisFailed: false,
+        hasDecision: true,
+      }),
+    ).toBe(false);
+    expect(
+      discussionIsComplete({
+        synthesisShown: true,
+        serviceAvailable: true,
+        personaFailed: false,
+        synthesisFailed: false,
+        hasDecision: false,
+      }),
+    ).toBe(true);
+    expect(
+      discussionIsComplete({
+        synthesisShown: false,
+        serviceAvailable: false,
+        personaFailed: false,
+        synthesisFailed: false,
+        hasDecision: true,
+      }),
+    ).toBe(true);
     const same = { calendarStamp: "2026-09|633600|22", price: "1000", category: "家电", reason: "旧的坏了" };
     expect(discussionFingerprint(same)).toBe(discussionFingerprint(same));
     expect(discussionFingerprint(same)).not.toBe(discussionFingerprint({ ...same, calendarStamp: "2026-10|576000|20" }));
@@ -449,9 +472,7 @@ describe("discussion payloads", () => {
     for (const preview of [withPushback, withoutPushback, round1]) {
       expect(preview).toContain('"pushbackAvailable": "综合发出时按本轮通过校验的发言计算');
     }
-    const sent = synthesisPayload(base.card, "家电", "旧的坏了", personas, [
-      { personaId: future.id, name: future.name, text: "先看工时" },
-    ]);
+    const sent = synthesisPayload(base.card, "家电", "旧的坏了", personas, [{ personaId: future.id, name: future.name, text: "先看工时" }]);
     expect(sent.pushbackAvailable).toBe(true);
     expect(synthesisPayload(base.card, "家电", "旧的坏了", personas, []).pushbackAvailable).toBe(false);
   });
@@ -469,12 +490,24 @@ function exampleJson(instruction: string, label: string): unknown {
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>();
-  get length(): number { return this.values.size; }
-  clear(): void { this.values.clear(); }
-  getItem(key: string): string | null { return this.values.get(key) ?? null; }
-  key(index: number): string | null { return [...this.values.keys()][index] ?? null; }
-  removeItem(key: string): void { this.values.delete(key); }
-  setItem(key: string, value: string): void { this.values.set(key, String(value)); }
+  get length(): number {
+    return this.values.size;
+  }
+  clear(): void {
+    this.values.clear();
+  }
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+  key(index: number): string | null {
+    return [...this.values.keys()][index] ?? null;
+  }
+  removeItem(key: string): void {
+    this.values.delete(key);
+  }
+  setItem(key: string, value: string): void {
+    this.values.set(key, String(value));
+  }
 }
 
 function record(card: FactCard, id = "discussion-1"): DiscussionRecord {
@@ -559,19 +592,24 @@ describe("discussion storage and old backups", () => {
   it("stores a speech split into more sentences than the old twelve-sentence cap", async () => {
     const split = Array.from({ length: 8 }, () => checkSpeech("先看余量。再看工时", [])).flat();
     expect(split).toHaveLength(16);
-    const saved = await upsertDiscussion({
-      ...record(cardFor(), "discussion-many"),
-      round1: {
-        speeches: [{
-          personaId: "family",
-          name: "家人",
-          status: "done",
-          usableText: split.map((sentence) => sentence.text).join("。"),
-          sentences: split,
-        }],
-        synthesis: null,
+    const saved = await upsertDiscussion(
+      {
+        ...record(cardFor(), "discussion-many"),
+        round1: {
+          speeches: [
+            {
+              personaId: "family",
+              name: "家人",
+              status: "done",
+              usableText: split.map((sentence) => sentence.text).join("。"),
+              sentences: split,
+            },
+          ],
+          synthesis: null,
+        },
       },
-    }, null);
+      null,
+    );
     expect(saved.status).toBe("saved");
   });
 
@@ -599,7 +637,10 @@ describe("discussion storage and old backups", () => {
       expect(saved.status).toBe("saved");
       if (saved.status === "saved") revision = saved.document.revision;
     }
-    expect(await upsertDiscussion(record(cardFor(), "discussion-overflow"), revision)).toEqual({ status: "unavailable", reason: "too-many" });
+    expect(await upsertDiscussion(record(cardFor(), "discussion-overflow"), revision)).toEqual({
+      status: "unavailable",
+      reason: "too-many",
+    });
     expect((await upsertDiscussion(record(cardFor(), "discussion-0"), revision)).status).toBe("saved");
   });
 
@@ -609,13 +650,15 @@ describe("discussion storage and old backups", () => {
     const oversized: DiscussionRecord = {
       ...record(cardFor(), "discussion-1"),
       round1: {
-        speeches: [{
-          personaId: "family",
-          name: "家人",
-          status: "done",
-          usableText: "字".repeat(2_000_000),
-          sentences: [],
-        }],
+        speeches: [
+          {
+            personaId: "family",
+            name: "家人",
+            status: "done",
+            usableText: "字".repeat(2_000_000),
+            sentences: [],
+          },
+        ],
         synthesis: null,
       },
     };
@@ -679,13 +722,15 @@ describe("discussion storage and old backups", () => {
     if (!source) throw new Error("seed record");
     const bloated = {
       ...saved.document,
-      records: [{
-        ...source,
-        round1: {
-          speeches: [{ personaId: "family", name: "家人", status: "done" as const, usableText: text, sentences: [] }],
-          synthesis: null,
+      records: [
+        {
+          ...source,
+          round1: {
+            speeches: [{ personaId: "family", name: "家人", status: "done" as const, usableText: text, sentences: [] }],
+            synthesis: null,
+          },
         },
-      }],
+      ],
     };
     const raw = `${JSON.stringify(bloated)}\n`;
     expect(raw.length * 2).toBeLessThanOrEqual(4_000_000);
@@ -695,19 +740,24 @@ describe("discussion storage and old backups", () => {
     expect(read.status).toBe("ready");
     if (read.status === "ready") expect(read.document.records[0]?.round1.speeches[0]?.usableText).toBe(text);
 
-    const written = await upsertDiscussion({
-      ...record(cardFor(), "discussion-1"),
-      round1: {
-        speeches: [{
-          personaId: "family",
-          name: "家人",
-          status: "done",
-          usableText: text,
-          sentences: [],
-        }],
-        synthesis: null,
+    const written = await upsertDiscussion(
+      {
+        ...record(cardFor(), "discussion-1"),
+        round1: {
+          speeches: [
+            {
+              personaId: "family",
+              name: "家人",
+              status: "done",
+              usableText: text,
+              sentences: [],
+            },
+          ],
+          synthesis: null,
+        },
       },
-    }, saved.document.revision);
+      saved.document.revision,
+    );
     expect(written.status).toBe("saved");
     if (written.status === "saved") {
       expect(new TextEncoder().encode(written.raw).length).toBeGreaterThan(2_000_000);
@@ -721,7 +771,10 @@ describe("discussion storage and old backups", () => {
     vi.stubGlobal("navigator", {
       locks: {
         request: async (_name: string, _options: { mode: "exclusive" }, callback: () => Promise<unknown>) => {
-          const current = JSON.parse(storage.getItem(DISCUSSIONS_STORAGE_KEY) ?? "{}") as { revision: string; records: Array<{ reason: string }> };
+          const current = JSON.parse(storage.getItem(DISCUSSIONS_STORAGE_KEY) ?? "{}") as {
+            revision: string;
+            records: Array<{ reason: string }>;
+          };
           current.revision = "other-tab";
           current.records[0].reason = "另一个标签页留下的";
           storage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(current));

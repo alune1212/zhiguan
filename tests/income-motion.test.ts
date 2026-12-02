@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultProfile } from "../src/domain/income";
-import {
-  parseAnimatedAmount,
-  shouldAnimateIncome,
-  isPausedIncomeCurrent,
-  type IncomeMotionFrame,
-} from "../src/app/income-motion";
+import { parseAnimatedAmount, shouldAnimateIncome, isPausedIncomeCurrent, type IncomeMotionFrame } from "../src/app/income-motion";
 
 const savedProfile = defaultProfile(new Date("2026-01-01T00:00:00.000Z"), "UTC");
 
@@ -75,10 +70,12 @@ describe("income amount animation eligibility", () => {
 
     expect(previous.cents).toBe(fromCents);
     expect(next.cents).toBe(toCents);
-    expect(new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(next.value)).toBe(formatted);
+    expect(
+      new Intl.NumberFormat("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(next.value),
+    ).toBe(formatted);
     expect(shouldAnimateIncome(frame({ cents: previous.cents }), frame({ cents: next.cents, second: 101 }))).toBe(true);
   });
 

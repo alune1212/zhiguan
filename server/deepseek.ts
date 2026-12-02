@@ -1,5 +1,11 @@
 import { isRecord } from "../src/domain/json-values";
-import { PERSONA_INSTRUCTION, PROVIDER_NAME, SYNTHESIS_INSTRUCTION, type PersonaTurnPayload, type SynthesisPayload } from "../src/domain/discussion-payload";
+import {
+  PERSONA_INSTRUCTION,
+  PROVIDER_NAME,
+  SYNTHESIS_INSTRUCTION,
+  type PersonaTurnPayload,
+  type SynthesisPayload,
+} from "../src/domain/discussion-payload";
 import { parsePersonaOutput, parsePurchaseFields, parseSynthesisOutput } from "../src/domain/model-output";
 
 const MODEL = "deepseek-flash";
@@ -143,7 +149,9 @@ function chatUrl(base: URL): string {
   return `${base.origin}${path}/chat/completions`;
 }
 
-function modelChoice(payload: unknown): { readonly model: string | null; readonly finishReason: string | null; readonly content: string | null } | null {
+function modelChoice(
+  payload: unknown,
+): { readonly model: string | null; readonly finishReason: string | null; readonly content: string | null } | null {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) return null;
   const choice: unknown = payload.choices[0];
   if (!isRecord(choice) || !isRecord(choice.message)) return null;

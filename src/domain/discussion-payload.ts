@@ -154,7 +154,7 @@ export function personaTurnForRound(input: DiscussionRoundInput, persona: Person
     persona,
     input.personas,
     input.round,
-    input.round === 2 ? speeches.find((speech) => speech.personaId === persona.id)?.text ?? "" : undefined,
+    input.round === 2 ? (speeches.find((speech) => speech.personaId === persona.id)?.text ?? "") : undefined,
     input.round === 2 ? speeches.filter((speech) => speech.personaId !== persona.id) : undefined,
   );
 }
@@ -196,9 +196,7 @@ export function discussionFingerprint(parts: { readonly calendarStamp: string } 
 }
 
 export function visibleDecision(bound: BoundDecision, fingerprint: string): Pick<BoundDecision, "decision" | "rationale"> {
-  return bound.fingerprint === fingerprint
-    ? { decision: bound.decision, rationale: bound.rationale }
-    : { decision: "", rationale: "" };
+  return bound.fingerprint === fingerprint ? { decision: bound.decision, rationale: bound.rationale } : { decision: "", rationale: "" };
 }
 
 export function discussionIsComplete(input: {

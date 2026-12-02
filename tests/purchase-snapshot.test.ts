@@ -30,18 +30,19 @@ const baseInput: DecisionInput = {
 const decision = { code: "wait" as const, rationale: "再观察一周", reviewCondition: "周末复查" };
 const context = { comparisonMonth: "2026-09", timeZone: "Asia/Shanghai" };
 
-function calendarWorkTimeInput(
-  schedule: Omit<CalendarWorkTimeInput, "totalWorkSeconds">,
-): CalendarWorkTimeInput {
-  const calculation = calculateIncome({
-    income: "8000",
-    timeZone: schedule.timeZone,
-    workDays: schedule.workDays,
-    periods: schedule.periods,
-    exceptions: schedule.exceptions,
-    updatedAt: "2026-09-22T10:00:00.000Z",
-    scheduleSource: schedule.scheduleSource,
-  }, new Date(`${schedule.comparisonMonth}-15T12:00:00.000Z`));
+function calendarWorkTimeInput(schedule: Omit<CalendarWorkTimeInput, "totalWorkSeconds">): CalendarWorkTimeInput {
+  const calculation = calculateIncome(
+    {
+      income: "8000",
+      timeZone: schedule.timeZone,
+      workDays: schedule.workDays,
+      periods: schedule.periods,
+      exceptions: schedule.exceptions,
+      updatedAt: "2026-09-22T10:00:00.000Z",
+      scheduleSource: schedule.scheduleSource,
+    },
+    new Date(`${schedule.comparisonMonth}-15T12:00:00.000Z`),
+  );
   if (calculation.workTimeInput) return calculation.workTimeInput;
   if (calculation.reason?.code !== "no-working-time") throw new Error("invalid-calendar-fixture");
   return { ...schedule, totalWorkSeconds: "0" };
@@ -77,18 +78,18 @@ describe("purchase snapshot v2", () => {
 
   it("rejects altered result display text", () => {
     const snapshot = createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, context);
-    const results = snapshot.results.map((result) => result.id === "income-rate"
-      ? { ...result, display: "900.00 元/小时" }
-      : result);
+    const results = snapshot.results.map((result) => (result.id === "income-rate" ? { ...result, display: "900.00 元/小时" } : result));
 
     expect(isPurchaseSnapshotV2({ ...snapshot, results })).toBe(false);
   });
 
   it("rejects a self-consistent exact value unrelated to the saved inputs", () => {
     const snapshot = createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, context);
-    const results = snapshot.results.map((result) => result.id === "income-rate"
-      ? { ...result, exact: { numerator: "900", denominator: "1", decimal: "900.00" }, display: "900.00 元/小时" }
-      : result);
+    const results = snapshot.results.map((result) =>
+      result.id === "income-rate"
+        ? { ...result, exact: { numerator: "900", denominator: "1", decimal: "900.00" }, display: "900.00 元/小时" }
+        : result,
+    );
 
     expect(isPurchaseSnapshotV2({ ...snapshot, results })).toBe(false);
   });
@@ -98,8 +99,12 @@ describe("purchase snapshot v2", () => {
     const original = snapshot.results[0]!;
 
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, label: "已校验" }, ...snapshot.results.slice(1)] })).toBe(false);
-    expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, formula: "收入 × 2" }, ...snapshot.results.slice(1)] })).toBe(false);
-    expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, evidence_status: "user-confirmed" }, ...snapshot.results.slice(1)] })).toBe(false);
+    expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, formula: "收入 × 2" }, ...snapshot.results.slice(1)] })).toBe(
+      false,
+    );
+    expect(
+      isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, evidence_status: "user-confirmed" }, ...snapshot.results.slice(1)] }),
+    ).toBe(false);
   });
 
   it("允许结果调换顺序，拒绝缺项、无效项或多余字段", () => {
@@ -117,11 +122,13 @@ describe("purchase snapshot v2", () => {
     const reorderedExact = Object.fromEntries(Object.entries(first.exact!).reverse());
     const reorderedResult = Object.fromEntries(Object.entries({ ...first, exact: reorderedExact }).reverse());
 
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: reorderedBasis },
-      results: [reorderedResult, ...snapshot.results.slice(1)],
-    })).toBe(true);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: { ...snapshot.inputs, work_time_basis: reorderedBasis },
+        results: [reorderedResult, ...snapshot.results.slice(1)],
+      }),
+    ).toBe(true);
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [...snapshot.results].reverse() })).toBe(true);
   });
 
@@ -156,7 +163,8 @@ describe("purchase snapshot v2", () => {
       };
       const snapshot = createPurchaseSnapshot(input, calculateDecision(input), decision, context);
       expect(snapshot.results.filter((result) => result.availability === "available").map((result) => result.id)).toEqual([
-        "income-rate", "available-margin",
+        "income-rate",
+        "available-margin",
       ]);
       expect(isPurchaseSnapshotV2(snapshot)).toBe(true);
     }
@@ -173,13 +181,15 @@ describe("purchase snapshot v2", () => {
 
   it("rejects available work-time results with an unselected basis", () => {
     const snapshot = createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, context);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: {
-        ...snapshot.inputs,
-        work_time_basis: { mode: "unselected", days_per_week: null, hours_per_day: null, conversion: null },
-      },
-    })).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: {
+          ...snapshot.inputs,
+          work_time_basis: { mode: "unselected", days_per_week: null, hours_per_day: null, conversion: null },
+        },
+      }),
+    ).toBe(false);
   });
 
   it("does not label planned work-time modes as calendar basis", () => {
@@ -237,23 +247,29 @@ describe("purchase snapshot v2", () => {
     const forgedInput = { ...input, workTime: forgedWorkTime };
     const forgedSnapshot = createPurchaseSnapshot(forgedInput, calculateDecision(forgedInput), decision, context);
     expect(isPurchaseSnapshotV2(forgedSnapshot)).toBe(false);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: {
-        ...snapshot.inputs,
-        work_hours: "160",
-        work_time_basis: { ...snapshot.inputs.work_time_basis, total_work_seconds: "0" },
-      },
-    })).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: {
+          ...snapshot.inputs,
+          work_hours: "160",
+          work_time_basis: { ...snapshot.inputs.work_time_basis, total_work_seconds: "0" },
+        },
+      }),
+    ).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, comparison_month: "2026-10" })).toBe(false);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: { ...snapshot.inputs.work_time_basis, leaked: "unknown" } },
-    })).toBe(false);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: { ...snapshot.inputs.work_time_basis, work_days: [1, 1] } },
-    })).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: { ...snapshot.inputs, work_time_basis: { ...snapshot.inputs.work_time_basis, leaked: "unknown" } },
+      }),
+    ).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: { ...snapshot.inputs, work_time_basis: { ...snapshot.inputs.work_time_basis, work_days: [1, 1] } },
+      }),
+    ).toBe(false);
   });
 
   it("preserves exception-only schedules and empty calendars with insufficient results", () => {
@@ -274,7 +290,11 @@ describe("purchase snapshot v2", () => {
       }),
     };
     const exceptionOnlySnapshot = createPurchaseSnapshot(exceptionOnlyInput, calculateDecision(exceptionOnlyInput), decision, context);
-    expect(exceptionOnlySnapshot.inputs.work_time_basis).toMatchObject({ mode: "calendar", work_days: [], exceptions: { "2026-09-30": "work" } });
+    expect(exceptionOnlySnapshot.inputs.work_time_basis).toMatchObject({
+      mode: "calendar",
+      work_days: [],
+      exceptions: { "2026-09-30": "work" },
+    });
     expect(isPurchaseSnapshotV2(exceptionOnlySnapshot)).toBe(true);
 
     const emptyCalendarInput: DecisionInput = {
@@ -291,7 +311,12 @@ describe("purchase snapshot v2", () => {
     };
     const emptyCalendarSnapshot = createPurchaseSnapshot(emptyCalendarInput, calculateDecision(emptyCalendarInput), decision, context);
     expect(emptyCalendarSnapshot.results.some((result) => result.availability === "insufficient-data")).toBe(true);
-    expect(emptyCalendarSnapshot.inputs.work_time_basis).toMatchObject({ mode: "calendar", total_work_seconds: "0", work_days: [], periods: [] });
+    expect(emptyCalendarSnapshot.inputs.work_time_basis).toMatchObject({
+      mode: "calendar",
+      total_work_seconds: "0",
+      work_days: [],
+      periods: [],
+    });
     expect(isPurchaseSnapshotV2(emptyCalendarSnapshot)).toBe(true);
   });
 
@@ -335,18 +360,30 @@ describe("purchase snapshot v2", () => {
     const basis = snapshot.inputs.work_time_basis;
     if (basis.mode !== "calendar") throw new Error("expected-calendar-basis");
 
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: { ...basis, periods: Array(MAX_INCOME_PERIODS + 1).fill(basis.periods?.[0]) } },
-    })).toBe(false);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: { ...basis, exceptions: Object.fromEntries(Array.from({ length: MAX_INCOME_EXCEPTIONS + 1 }, (_, index) => [String(index), "rest"])) } },
-    })).toBe(false);
-    expect(isPurchaseSnapshotV2({
-      ...snapshot,
-      inputs: { ...snapshot.inputs, work_time_basis: { ...basis, work_days: [1, 2, 3, 4, 5, 6, 7, 1] } },
-    })).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: { ...snapshot.inputs, work_time_basis: { ...basis, periods: Array(MAX_INCOME_PERIODS + 1).fill(basis.periods?.[0]) } },
+      }),
+    ).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: {
+          ...snapshot.inputs,
+          work_time_basis: {
+            ...basis,
+            exceptions: Object.fromEntries(Array.from({ length: MAX_INCOME_EXCEPTIONS + 1 }, (_, index) => [String(index), "rest"])),
+          },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        inputs: { ...snapshot.inputs, work_time_basis: { ...basis, work_days: [1, 2, 3, 4, 5, 6, 7, 1] } },
+      }),
+    ).toBe(false);
   });
 
   it("rejects unsupported formats and malformed dates, time zones, and exact values", () => {
@@ -355,15 +392,28 @@ describe("purchase snapshot v2", () => {
     expect(isPurchaseSnapshotV2({ ...snapshot, format: "zhiguan-purchase-decision@1" })).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, comparison_month: "2026-13" })).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, time_zone: "Mars/Olympus" })).toBe(false);
-    expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...snapshot.results[0], exact: { numerator: "0", denominator: "0", decimal: "0.00" } }, ...snapshot.results.slice(1)] })).toBe(false);
-    expect(() => createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, { ...context, comparisonMonth: "2026-00" })).toThrow("invalid-comparison-month");
-    expect(() => createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, { ...context, timeZone: "Mars/Olympus" })).toThrow("invalid-time-zone");
+    expect(
+      isPurchaseSnapshotV2({
+        ...snapshot,
+        results: [{ ...snapshot.results[0], exact: { numerator: "0", denominator: "0", decimal: "0.00" } }, ...snapshot.results.slice(1)],
+      }),
+    ).toBe(false);
+    expect(() =>
+      createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, { ...context, comparisonMonth: "2026-00" }),
+    ).toThrow("invalid-comparison-month");
+    expect(() =>
+      createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, { ...context, timeZone: "Mars/Olympus" }),
+    ).toThrow("invalid-time-zone");
   });
 
   it("rejects duplicate result ids, inconsistent availability, and unlisted fields", () => {
     const snapshot = createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, context);
     const duplicateIds = { ...snapshot, results: [snapshot.results[0], ...snapshot.results.slice(1, 4), snapshot.results[0]] };
-    const inconsistentResult = { ...snapshot.results[0], availability: "insufficient-data" as const, exact: { numerator: "1", denominator: "1", decimal: "1.00" } };
+    const inconsistentResult = {
+      ...snapshot.results[0],
+      availability: "insufficient-data" as const,
+      exact: { numerator: "1", denominator: "1", decimal: "1.00" },
+    };
 
     expect(isPurchaseSnapshotV2(duplicateIds)).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [inconsistentResult, ...snapshot.results.slice(1)] })).toBe(false);

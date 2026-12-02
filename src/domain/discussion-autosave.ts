@@ -35,8 +35,15 @@ export function createDiscussionLeaveFlush<Handle>(timers: {
 export function bindDiscussionSaveFlush(
   flush: () => void,
   host: {
-    readonly window: { addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
-    readonly document: { readonly visibilityState: string; addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
+    readonly window: {
+      addEventListener(type: string, listener: () => void): void;
+      removeEventListener(type: string, listener: () => void): void;
+    };
+    readonly document: {
+      readonly visibilityState: string;
+      addEventListener(type: string, listener: () => void): void;
+      removeEventListener(type: string, listener: () => void): void;
+    };
   },
 ): () => void {
   const onPageHide = () => flush();

@@ -89,13 +89,19 @@ export async function deleteFavorite(id: string, expectedRevision: string | null
   });
 }
 
-export async function restoreLocalData(source: LocalDataContent | LocalDataDocument, expectedRevision: string | null): Promise<LocalDataWriteResult> {
+export async function restoreLocalData(
+  source: LocalDataContent | LocalDataDocument,
+  expectedRevision: string | null,
+): Promise<LocalDataWriteResult> {
   const content = contentForRestore(source);
   if (!content) return { status: "invalid", reason: "invalid-document" };
   return withCurrentLocalData(expectedRevision, () => writeDocument(content));
 }
 
-export async function restoreInvalidLocalData(source: LocalDataContent | LocalDataDocument, expectedRaw: string): Promise<LocalDataWriteResult> {
+export async function restoreInvalidLocalData(
+  source: LocalDataContent | LocalDataDocument,
+  expectedRaw: string,
+): Promise<LocalDataWriteResult> {
   const content = contentForRestore(source);
   if (!content) return { status: "invalid", reason: "invalid-document" };
   return withCurrentLocalData({ damagedRaw: expectedRaw }, () => writeDocument(content));
@@ -106,9 +112,7 @@ export function decodeLocalBackup(value: unknown): LocalBackupParseResult {
   if (typeof value.format === "string" && value.format !== LOCAL_DATA_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   const { exported_at, ...document } = value;
   if (Object.hasOwn(value, "exported_at") && !isIsoTimestamp(exported_at)) return { status: "invalid", reason: "malformed" };
-  return isLocalDataDocument(document)
-    ? { status: "valid", document }
-    : { status: "invalid", reason: "malformed" };
+  return isLocalDataDocument(document) ? { status: "valid", document } : { status: "invalid", reason: "malformed" };
 }
 
 function parseStoredDocument(raw: string): LocalDataReadResult {
@@ -158,9 +162,12 @@ function writeDocument(content: LocalDataContent): LocalDataWriteResult {
 }
 
 function isLocalDataDocument(value: unknown): value is LocalDataDocument {
-  return hasExactKeys(value, ["format", "revision", "profile", "favorites"])
-    && value.format === LOCAL_DATA_FORMAT && isRevision(value.revision)
-    && isContent({ profile: value.profile, favorites: value.favorites });
+  return (
+    hasExactKeys(value, ["format", "revision", "profile", "favorites"]) &&
+    value.format === LOCAL_DATA_FORMAT &&
+    isRevision(value.revision) &&
+    isContent({ profile: value.profile, favorites: value.favorites })
+  );
 }
 
 function contentForRestore(source: LocalDataContent | LocalDataDocument): LocalDataContent | null {
@@ -175,8 +182,13 @@ function isContent(value: unknown): value is LocalDataContent {
   // 先限制整份文档的日历计算量，再逐个校验收藏。
   let calendarWork = 0;
   for (const favorite of value.favorites) {
-    if (!isRecord(favorite) || !isRecord(favorite.snapshot) || !isRecord(favorite.snapshot.inputs)
-      || !isRecord(favorite.snapshot.inputs.work_time_basis)) return false;
+    if (
+      !isRecord(favorite) ||
+      !isRecord(favorite.snapshot) ||
+      !isRecord(favorite.snapshot.inputs) ||
+      !isRecord(favorite.snapshot.inputs.work_time_basis)
+    )
+      return false;
     const basis = favorite.snapshot.inputs.work_time_basis;
     if (basis.mode === "calendar") {
       if (!Array.isArray(basis.periods)) return false;
@@ -184,19 +196,23 @@ function isContent(value: unknown): value is LocalDataContent {
       if (calendarWork > MAX_CALENDAR_VALIDATION_WORK) return false;
     }
   }
-  return value.favorites.every(isFavorite)
-    && new Set(value.favorites.map((favorite) => favorite.id)).size === value.favorites.length;
+  return value.favorites.every(isFavorite) && new Set(value.favorites.map((favorite) => favorite.id)).size === value.favorites.length;
 }
 
 function isProfile(value: unknown): value is IncomeProfile {
   if (!hasExactKeys(value, PROFILE_KEYS)) return false;
   const validation = validateProfile(value);
-  return validation.ok && Array.isArray(value.periods)
-    && value.periods.every((period) => hasExactKeys(period, ["start", "end", "endDayOffset"]));
+  return (
+    validation.ok && Array.isArray(value.periods) && value.periods.every((period) => hasExactKeys(period, ["start", "end", "endDayOffset"]))
+  );
 }
 
 function isFavorite(value: unknown): value is FavoriteSnapshot {
-  return hasExactKeys(value, ["id", "savedAt", "snapshot"])
-    && typeof value.id === "string" && value.id.length > 0
-    && isIsoTimestamp(value.savedAt) && isPurchaseSnapshotV2(value.snapshot);
+  return (
+    hasExactKeys(value, ["id", "savedAt", "snapshot"]) &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    isIsoTimestamp(value.savedAt) &&
+    isPurchaseSnapshotV2(value.snapshot)
+  );
 }

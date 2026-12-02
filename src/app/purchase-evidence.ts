@@ -1,10 +1,4 @@
-import {
-  NUMERIC_FIELDS,
-  parseAmount,
-  parseWorkHours,
-  type DecisionInput,
-  type NumericField,
-} from "../domain/calculation";
+import { NUMERIC_FIELDS, parseAmount, parseWorkHours, type DecisionInput, type NumericField } from "../domain/calculation";
 
 type EstimatedValues = Readonly<Partial<Record<NumericField, string>>>;
 
@@ -20,8 +14,7 @@ function equivalentNumericValue(field: NumericField, left: string, right: string
   if (field === "workHours") {
     const first = parseWorkHours(left);
     const second = parseWorkHours(right);
-    return first.ok && second.ok
-      && first.value.numerator * second.value.denominator === second.value.numerator * first.value.denominator;
+    return first.ok && second.ok && first.value.numerator * second.value.denominator === second.value.numerator * first.value.denominator;
   }
   const first = parseAmount(left, true);
   const second = parseAmount(right, true);
@@ -37,11 +30,7 @@ export function estimatesAfterEdit(estimates: EstimatedValues, field: NumericFie
   return next;
 }
 
-export function confirmPurchaseInput(
-  input: DecisionInput,
-  estimates: EstimatedValues,
-  approximateInput: boolean,
-): DecisionInput {
+export function confirmPurchaseInput(input: DecisionInput, estimates: EstimatedValues, approximateInput: boolean): DecisionInput {
   const evidence = { ...input.evidence };
   for (const field of NUMERIC_FIELDS) {
     if (!input[field].trim()) continue;

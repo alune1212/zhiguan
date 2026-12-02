@@ -18,7 +18,8 @@ it("rejects missing or incompatible peers while resolving scoped, nested and opt
   try {
     expect(check().status).not.toBe(0);
     writePackage("@fixture/consumer", {
-      name: "@fixture/consumer", version: "1.0.0",
+      name: "@fixture/consumer",
+      version: "1.0.0",
       peerDependencies: { "peer-target": "^2.0.0", "optional-target": "^1.0.0" },
       peerDependenciesMeta: { "optional-target": { optional: true } },
     });
