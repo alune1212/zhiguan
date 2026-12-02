@@ -29,6 +29,12 @@ async function settle() {
   });
 }
 
+function press(label: string) {
+  const button = [...document.querySelectorAll("button")].find((item) => item.textContent === label);
+  if (!button) throw new Error(`找不到按钮：${label}`);
+  button.click();
+}
+
 function mount() {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -37,6 +43,9 @@ function mount() {
     root.render(<DiscussionPage profile={profile} now={now} unsaved={false} />);
   });
   return {
+    changeDate(date: Date) {
+      act(() => root.render(<DiscussionPage profile={profile} now={date} unsaved={false} />));
+    },
     unmount() {
       act(() => root.unmount());
       container.remove();
@@ -88,6 +97,82 @@ describe("discussion page save", () => {
     if (document.visibilityState !== "visible") {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
     }
+  });
+
+  it("预览期间跨月须重新确认新的事实卡，取消或更新预览不会发送", async () => {
+    const request = vi.fn(async () => Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true }));
+    vi.stubGlobal("fetch", request);
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    await act(async () => press("预览第一轮全文"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain("2026-09");
+    view.changeDate(new Date("2026-10-01T02:00:00Z"));
+    expect(document.querySelector(".discussion-preview")).toBeNull();
+    await act(async () => press("预览第一轮全文"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain("2026-10");
+    await act(async () => press("先不发送"));
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("第一轮重新发言后，第二轮人物重试仍使用当时预览并确认的载荷", async () => {
+    const secondRoundAttempts: string[] = [];
+    let firstSpeech = "先看用途";
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/provider") return Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true });
+      if (path === "/api/discussion/persona") {
+        const raw = String(init?.body);
+        const { persona, round } = JSON.parse(raw);
+        if (round === 2 && persona.id === "family") {
+          secondRoundAttempts.push(raw);
+          if (secondRoundAttempts.length === 1) return new Response(null, { status: 503 });
+        }
+        return Response.json({ personaId: persona.id, points: [firstSpeech], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
+      }
+      return Response.json({ leaning: "lean-wait", reasons: ["先看用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+    });
+    vi.stubGlobal("fetch", request);
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    await act(async () => press("让他们回应彼此"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain('"ownSpeech": "先看用途"');
+    await act(async () => press("确认发送"));
+    firstSpeech = "重新看用途";
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    await act(async () => press("重试这一位"));
+    expect(secondRoundAttempts).toHaveLength(2);
+    expect(secondRoundAttempts[1]).toBe(secondRoundAttempts[0]);
+  });
+
+  it("人物发言返回前离开页面，停止后续综合和保存", async () => {
+    let finish: () => void = () => {};
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/provider") return Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true });
+      if (path === "/api/discussion/persona") {
+        const { persona } = JSON.parse(String(init?.body));
+        await pending;
+        return Response.json({ personaId: persona.id, points: ["先看用途"], ...(persona.stance === "pushback" ? { pushback: "可以再等等" } : {}) });
+      }
+      return new Response(null, { status: 503 });
+    });
+    vi.stubGlobal("fetch", request);
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    expect(request.mock.calls.some(([path]) => path === "/api/discussion/persona")).toBe(true);
+    view.unmount();
+    roots.pop();
+    finish();
+    await settle();
+    expect(request.mock.calls.some(([path]) => path === "/api/discussion/synthesis")).toBe(false);
+    expect(storedRecords()).toEqual([]);
   });
 
   it("选完决定后 400ms 内卸载，讨论已经写进本地", async () => {

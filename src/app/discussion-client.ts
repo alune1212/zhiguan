@@ -1,7 +1,8 @@
 import { parsePersonaOutput, parseSynthesisOutput, type PersonaModelOutput, type SynthesisModelOutput } from "../domain/model-output";
+import { PROVIDER_NAME, type PersonaTurnPayload, type SynthesisPayload } from "../domain/discussion-payload";
 
 export interface ProviderStatus {
-  readonly provider: "DeepSeek";
+  readonly provider: typeof PROVIDER_NAME;
   readonly host: string;
   readonly available: boolean;
 }
@@ -17,8 +18,8 @@ export async function loadProvider(signal?: AbortSignal): Promise<ProviderStatus
   const response = await fetch("/api/provider", { signal });
   if (!response.ok) return null;
   const body: unknown = await response.json();
-  if (!isRecord(body) || body.provider !== "DeepSeek" || typeof body.host !== "string" || typeof body.available !== "boolean") return null;
-  return { provider: "DeepSeek", host: body.host, available: body.available };
+  if (!isRecord(body) || body.provider !== PROVIDER_NAME || typeof body.host !== "string" || typeof body.available !== "boolean") return null;
+  return { provider: PROVIDER_NAME, host: body.host, available: body.available };
 }
 
 export async function parsePurchaseSentence(text: string, signal?: AbortSignal): Promise<ParseResult | null> {
@@ -33,16 +34,15 @@ export async function parsePurchaseSentence(text: string, signal?: AbortSignal):
   };
 }
 
-export async function requestPersona(body: unknown, signal?: AbortSignal): Promise<PersonaModelOutput | "failed"> {
-  const response = await postJson("/api/discussion/persona", body, signal);
-  if (!response || !isRecord(response) || typeof response.personaId !== "string") return "failed";
-  const stance = isRecord(body) && isRecord(body.persona) && body.persona.stance === "pushback" ? "pushback" : "ordinary";
-  return parsePersonaOutput(response, response.personaId, stance) ?? "failed";
+export async function requestPersona(turn: PersonaTurnPayload, signal?: AbortSignal): Promise<PersonaModelOutput | "failed"> {
+  const round = turn.ownSpeech === undefined ? 1 : 2;
+  const response = await postJson("/api/discussion/persona", { ...turn, round }, signal);
+  return parsePersonaOutput(response, turn.persona.id, turn.persona.stance) ?? "failed";
 }
 
-export async function requestSynthesis(body: unknown, signal?: AbortSignal): Promise<SynthesisModelOutput | "failed"> {
-  const response = await postJson("/api/discussion/synthesis", body, signal);
-  if (!response) return "failed";
+export async function requestSynthesis(payload: SynthesisPayload, signal?: AbortSignal): Promise<SynthesisModelOutput | "failed"> {
+  const { factCard, category, reason, personas, speeches } = payload;
+  const response = await postJson("/api/discussion/synthesis", { factCard, category, reason, personas, speeches }, signal);
   return parseSynthesisOutput(response) ?? "failed";
 }
 

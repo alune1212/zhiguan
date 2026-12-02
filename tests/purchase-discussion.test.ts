@@ -424,7 +424,7 @@ describe("discussion payloads", () => {
     expect(PERSONA_INSTRUCTION).toContain("不要把被挡下的句子写回来");
   });
 
-  it("shows pushbackAvailable in the synthesis preview", () => {
+  it("上一轮有反对意见时，综合预览仍然等待本轮的发言", () => {
     const personas = defaultPersonas();
     const family = personas[0]!;
     const future = personas.find((persona) => persona.id === "future-self")!;
@@ -446,14 +446,14 @@ describe("discussion payloads", () => {
       validatedSpeeches: [{ personaId: family.id, name: family.name, text: "旧的坏了" }],
     });
     const round1 = renderPreview({ ...base, round: 1 });
-    expect(withPushback).toContain('"pushbackAvailable": true');
-    expect(withoutPushback).toContain('"pushbackAvailable": false');
-    expect(round1).toContain('"pushbackAvailable":');
+    for (const preview of [withPushback, withoutPushback, round1]) {
+      expect(preview).toContain('"pushbackAvailable": "综合发出时按本轮通过校验的发言计算');
+    }
     const sent = synthesisPayload(base.card, "家电", "旧的坏了", personas, [
       { personaId: future.id, name: future.name, text: "先看工时" },
     ]);
     expect(sent.pushbackAvailable).toBe(true);
-    expect(withPushback).toContain(JSON.stringify(sent, null, 2));
+    expect(synthesisPayload(base.card, "家电", "旧的坏了", personas, []).pushbackAvailable).toBe(false);
   });
 });
 

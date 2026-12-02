@@ -48,14 +48,15 @@ export interface CitedSpeech {
   readonly text: string;
 }
 
-export interface PersonaTurnPayload {
+export type PersonaTurnPayload = {
   readonly factCard: FactCard;
   readonly category: string;
   readonly reason: string;
   readonly persona: Persona;
-  readonly ownSpeech?: string;
-  readonly otherSpeeches?: readonly CitedSpeech[];
-}
+} & (
+  | { readonly ownSpeech?: never; readonly otherSpeeches?: never }
+  | { readonly ownSpeech: string; readonly otherSpeeches: readonly CitedSpeech[] }
+);
 
 export interface SynthesisPayload {
   readonly factCard: FactCard;
@@ -134,39 +135,37 @@ export function previewProblems(input: {
   return problems;
 }
 
-export function renderPreview(input: {
+export interface DiscussionRoundInput {
   readonly round: 1 | 2;
   readonly card: FactCard;
   readonly category: string;
   readonly reason: string;
   readonly personas: readonly Persona[];
-  readonly providerHost: string;
   readonly validatedSpeeches?: readonly CitedSpeech[];
-}): string {
-  const enabled = input.personas.filter((persona) => persona.enabled);
+}
+
+export function personaTurnForRound(input: DiscussionRoundInput, persona: Persona): PersonaTurnPayload {
   const speeches = input.validatedSpeeches ?? [];
-  const category = input.category.trim();
-  const reason = input.reason.trim();
-  const turns = enabled.map((persona) => personaTurnPayload(
+  return personaTurnPayload(
     input.card,
-    category,
-    reason,
+    input.category.trim(),
+    input.reason.trim(),
     persona,
-    enabled,
+    input.personas,
     input.round,
     input.round === 2 ? speeches.find((speech) => speech.personaId === persona.id)?.text ?? "" : undefined,
     input.round === 2 ? speeches.filter((speech) => speech.personaId !== persona.id) : undefined,
-  ));
-  const synthesis = input.round === 2
-    ? synthesisPayload(input.card, category, reason, input.personas, speeches)
-    : {
-      factCard: cardForDiscussion(input.card, enabled),
-      category,
-      reason,
-      personas: enabled.map(publicPersona),
-      speeches: "本轮每位人物通过校验的发言。被挡下的句子不会进入综合。",
-      pushbackAvailable: "综合发出时按本轮通过校验的发言计算：反对角色有可用发言则为 true，否则为 false。",
-    };
+  );
+}
+
+export function renderPreview(input: DiscussionRoundInput & { readonly providerHost: string }): string {
+  const enabled = input.personas.filter((persona) => persona.enabled);
+  const turns = enabled.map((persona) => personaTurnForRound(input, persona));
+  const synthesis = {
+    ...synthesisPayload(input.card, input.category.trim(), input.reason.trim(), enabled, []),
+    speeches: "本轮每位人物通过校验的发言。被挡下的句子不会进入综合。",
+    pushbackAvailable: "综合发出时按本轮通过校验的发言计算：反对角色有可用发言则为 true，否则为 false。",
+  };
   return [
     `服务商：${PROVIDER_NAME}`,
     `主机名：${input.providerHost}`,
