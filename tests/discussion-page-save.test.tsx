@@ -140,6 +140,10 @@ describe("discussion page save", () => {
     await act(async () => press("让他们回应彼此"));
     expect(document.querySelector(".discussion-preview")?.textContent).toContain('"ownSpeech": "先看用途"');
     await act(async () => press("确认发送"));
+    for (const article of document.querySelectorAll("article[aria-labelledby]")) {
+      const heading = article.querySelector("h3");
+      expect(document.getElementById(article.getAttribute("aria-labelledby") ?? "")).toBe(heading);
+    }
     await act(async () => press("预览第一轮全文"));
     await act(async () => press("确认发送"));
     await act(async () => press("重试这一位"));

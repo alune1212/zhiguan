@@ -661,8 +661,8 @@ function RoundViewSection({ title, round, canRetry, onRetry, headingRef }: {
     <section className="card" aria-labelledby={`${title}-heading`}>
       <h2 id={`${title}-heading`} tabIndex={-1} ref={headingRef}>{title}</h2>
       {round.speeches.map((speech) => (
-        <article key={speech.personaId} aria-labelledby={`${speech.personaId}-speech`}>
-          <h3 id={`${speech.personaId}-speech`}>{speech.name}</h3>
+        <article key={speech.personaId} aria-labelledby={`${title}-${speech.personaId}-speech`}>
+          <h3 id={`${title}-${speech.personaId}-speech`}>{speech.name}</h3>
           <p role="status">{speech.status === "waiting" ? "正在生成" : speech.status === "failed" ? "这次没生成" : "已生成"}</p>
           {speech.sentences.map((sentence, index) => (
             <p key={`${sentence.text}-${index}`}>{sentence.text}{sentenceNote(sentence) ? <span className="speech-note"> {sentenceNote(sentence)}</span> : null}</p>
