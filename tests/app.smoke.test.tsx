@@ -6,11 +6,11 @@ import {
   createExportJson,
   inputErrorText,
   resultText,
-  updateAllEvidence,
   updateNumeric,
   updateWorkTimeMode,
   visibleResultsFor,
 } from "../src/app/App";
+import { confirmPurchaseInput } from "../src/app/purchase-evidence";
 import { DECISION_OPTIONS } from "../src/domain/purchase-decision";
 import { calculateDecision, type CalculationOutput, type DecisionInput } from "../src/domain/calculation";
 
@@ -255,7 +255,7 @@ describe("App", () => {
 
   it("keeps schedule estimates when the user clears the approximate-input checkbox", () => {
     const scheduled = updateWorkTimeMode(baseInput, "five-day");
-    const input = updateAllEvidence(updateAllEvidence(scheduled, "estimated"), "user-confirmed");
+    const input = confirmPurchaseInput(confirmPurchaseInput(scheduled, {}, true), {}, false);
     const output = calculateDecision(input);
     expect(output.workTime.workHours).toBe("173.333");
     expect(resultFor(output, "work-time-equivalent").evidenceStatus).toBe("estimated");

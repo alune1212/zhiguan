@@ -5,7 +5,7 @@ import { calculateDecision, type DecisionInput } from "../src/domain/calculation
 import { calculateIncome, defaultProfile } from "../src/domain/income";
 import { LOCAL_DATA_FORMAT, type FavoriteSnapshot, type LocalDataReadResult } from "../src/domain/local-data";
 import { createPurchaseSnapshot } from "../src/domain/purchase-snapshot";
-import { assistEstimatesFromInput, finalizeAssistInput } from "../src/app/assist-flow";
+import { estimatesFromInput, confirmPurchaseInput } from "../src/app/purchase-evidence";
 import { App as PurchaseWorkbench } from "../src/app/App";
 import { FavoriteCard, favoriteRecalculationInput, IncomeApp, isSuccessfulLocalDataRead } from "../src/app/IncomeApp";
 import { rateDisplay } from "../src/app/IncomeDashboard";
@@ -120,16 +120,16 @@ describe("IncomeApp favorites and reload guards", () => {
     });
     const profile = { ...defaultProfile(), income: "9000" };
     const draft = favoriteRecalculationInput(snapshot, profile, null)!;
-    const estimates = assistEstimatesFromInput(draft);
+    const estimates = estimatesFromInput(draft);
 
-    expect(finalizeAssistInput(draft, estimates, false).evidence).toMatchObject({
+    expect(confirmPurchaseInput(draft, estimates, false).evidence).toMatchObject({
       income: "user-confirmed",
       workHours: "estimated",
       fixedExpenses: "estimated",
       purchaseAmount: "estimated",
     });
     const html = renderToStaticMarkup(<PurchaseWorkbench initialInput={draft} timeZone="Asia/Shanghai" />);
-    expect(html).toContain("辅助整理逐项识别的大概数仍按估算");
+    expect(html).toContain("原有逐项标记的大概数仍按估算");
   });
 
   it("does not reuse a saved calendar when the current schedule has no working time", () => {
