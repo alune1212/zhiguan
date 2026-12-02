@@ -1,17 +1,10 @@
-import { parsePersonaOutput, parseSynthesisOutput, type PersonaModelOutput, type SynthesisModelOutput } from "../domain/model-output";
+import { parsePersonaOutput, parsePurchaseFields, parseSynthesisOutput, type PersonaModelOutput, type PurchaseFields, type SynthesisModelOutput } from "../domain/model-output";
 import { PROVIDER_NAME, type PersonaTurnPayload, type SynthesisPayload } from "../domain/discussion-payload";
 
 export interface ProviderStatus {
   readonly provider: typeof PROVIDER_NAME;
   readonly host: string;
   readonly available: boolean;
-}
-
-export interface ParseResult {
-  readonly item: string | null;
-  readonly price: string | null;
-  readonly category: string | null;
-  readonly priceApproximate: boolean;
 }
 
 export async function loadProvider(signal?: AbortSignal): Promise<ProviderStatus | null> {
@@ -22,16 +15,8 @@ export async function loadProvider(signal?: AbortSignal): Promise<ProviderStatus
   return { provider: PROVIDER_NAME, host: body.host, available: body.available };
 }
 
-export async function parsePurchaseSentence(text: string, signal?: AbortSignal): Promise<ParseResult | null> {
-  const response = await postJson("/api/parse", { text }, signal);
-  if (!response) return null;
-  if (!isRecord(response)) return null;
-  return {
-    item: response.item === null ? null : typeof response.item === "string" ? response.item : null,
-    price: response.price === null ? null : typeof response.price === "string" ? response.price : null,
-    category: response.category === null ? null : typeof response.category === "string" ? response.category : null,
-    priceApproximate: response.priceApproximate === true,
-  };
+export async function parsePurchaseSentence(text: string, signal?: AbortSignal): Promise<PurchaseFields | null> {
+  return parsePurchaseFields(await postJson("/api/parse", { text }, signal));
 }
 
 export async function requestPersona(turn: PersonaTurnPayload, signal?: AbortSignal): Promise<PersonaModelOutput | "failed"> {

@@ -1,6 +1,5 @@
-import { CATEGORY_MAX } from "../src/domain/categories";
 import { PERSONA_INSTRUCTION, PROVIDER_NAME, SYNTHESIS_INSTRUCTION, type PersonaTurnPayload, type SynthesisPayload } from "../src/domain/discussion-payload";
-import { parsePersonaOutput, parseSynthesisOutput } from "../src/domain/model-output";
+import { parsePersonaOutput, parsePurchaseFields, parseSynthesisOutput } from "../src/domain/model-output";
 
 const MODEL = "deepseek-flash";
 const VERSIONED_FLASH_MODEL = /^deepseek-v\d+(?:\.\d+)*-flash(?:-\d+)?$/iu;
@@ -40,7 +39,7 @@ export function createDeepSeekClient(options: DeepSeekOptions) {
     base && key ? complete(base, key, options, operations[operation], user, decode) : Promise.resolve(null);
   return {
     status: { provider: PROVIDER_NAME, host: base?.host ?? "api.deepseek.com", available: Boolean(key && base) },
-    parse: (text: string) => run("parse", { text }, sanitizeParse),
+    parse: (text: string) => run("parse", { text }, parsePurchaseFields),
     persona: (turn: PersonaTurnPayload) => run("persona", turn, (value) => parsePersonaOutput(value, turn.persona.id, turn.persona.stance)),
     synthesize: (payload: SynthesisPayload) => run("synthesis", payload, parseSynthesisOutput),
   };
@@ -141,16 +140,6 @@ function chatUrl(base: URL): string {
   return `${base.origin}${path}/chat/completions`;
 }
 
-function sanitizeParse(value: unknown): { item: string | null; price: string | null; category: string | null; priceApproximate: boolean } | null {
-  if (!isRecord(value)) return null;
-  return {
-    item: optionalText(value.item, 80),
-    price: optionalText(value.price, 32),
-    category: optionalText(value.category, CATEGORY_MAX),
-    priceApproximate: value.priceApproximate === true,
-  };
-}
-
 function modelChoice(payload: unknown): { readonly model: string | null; readonly finishReason: string | null; readonly content: string | null } | null {
   if (!isRecord(payload) || !Array.isArray(payload.choices)) return null;
   const choice: unknown = payload.choices[0];
@@ -166,13 +155,6 @@ function completionText(content: string): string {
   const trimmed = content.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/u.exec(trimmed);
   return (fenced?.[1] ?? trimmed).trim();
-}
-
-function optionalText(value: unknown, max: number): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed || [...trimmed].length > max) return null;
-  return trimmed;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
