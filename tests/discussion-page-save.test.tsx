@@ -175,6 +175,19 @@ describe("discussion page save", () => {
     expect(storedRecords()).toEqual([]);
   });
 
+  it("正在查询服务时选择决定并离开，未完成的讨论不会写入", async () => {
+    vi.stubGlobal("fetch", () => new Promise<Response>(() => {}));
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    expect(document.body.textContent).toContain("正在查看讨论服务");
+    await act(async () => click("#discussion-decision-wait"));
+    view.unmount();
+    roots.pop();
+    await settle();
+    expect(storedRecords()).toEqual([]);
+  });
+
   it("选完决定后 400ms 内卸载，讨论已经写进本地", async () => {
     const view = mount();
     roots.push(view);

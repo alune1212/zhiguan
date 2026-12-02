@@ -115,8 +115,7 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
 export function DiscussionPage({ profile, now, unsaved }: { readonly profile: IncomeProfile; readonly now: Date; readonly unsaved: boolean }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [personas, setPersonas] = useState<Persona[]>(() => defaultPersonas());
-  const [provider, setProvider] = useState<ProviderStatus | null>(null);
-  const [providerKnown, setProviderKnown] = useState(false);
+  const [provider, setProvider] = useState<ProviderStatus | null>();
   const [boundDecision, setBoundDecision] = useState<BoundDecision>({ fingerprint: "", decision: "", rationale: "" });
   const [openRecordId, setOpenRecordId] = useState<string | null>(null);
   const [library, setLibrary] = useState<DiscussionsReadResult>({ status: "empty" });
@@ -142,9 +141,8 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     void loadProvider(controller.signal).then((status) => {
       if (controller.signal.aborted) return;
       setProvider(status);
-      setProviderKnown(true);
     }).catch(() => {
-      if (!controller.signal.aborted) setProviderKnown(true);
+      if (!controller.signal.aborted) setProvider(null);
     });
     return () => controller.abort();
   }, []);
@@ -222,7 +220,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const synthesisFailed = rounds.some((round) => round?.synthesis?.status === "failed");
   const synthesisShown = rounds.some((round) => round?.synthesis?.status === "done");
   const roundBusy = rounds.some((round) => round?.synthesis?.status === "waiting" || round?.speeches.some((speech) => speech.status === "waiting"));
-  const complete = !roundBusy && card !== null && problems.length === 0 && discussionIsComplete({
+  const complete = provider !== undefined && !roundBusy && card !== null && problems.length === 0 && discussionIsComplete({
     synthesisShown,
     serviceAvailable,
     personaFailed,
@@ -512,8 +510,8 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
       <section className="card" aria-labelledby="send-heading">
         <h2 id="send-heading">发送讨论</h2>
-        {!providerKnown ? <p role="status">正在查看讨论服务。</p> : null}
-        {providerKnown && !serviceAvailable ? <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p> : null}
+        {provider === undefined ? <p role="status">正在查看讨论服务。</p> : null}
+        {provider !== undefined && !serviceAvailable ? <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p> : null}
         {problems.map((problem) => <p key={problem}>{problem}</p>)}
         <Button type="button" disabled={!card || !serviceAvailable || problems.length > 0 || roundBusy} onClick={() => previewRound(1)}>预览第一轮全文</Button>
         {round1 && !roundBusy ? <Button type="button" variant="secondary" disabled={!card || !serviceAvailable || problems.length > 0} onClick={() => previewRound(2)}>让他们回应彼此</Button> : null}
