@@ -45,10 +45,10 @@ export type LocalBackupParseResult =
   | { readonly status: "valid"; readonly document: LocalDataDocument }
   | { readonly status: "invalid"; readonly reason: "malformed" | "unsupported-version" };
 
-const MAX_DOCUMENT_CODE_UNITS = 5_000_000;
-const MAX_DOCUMENT_STORAGE_BYTES = MAX_DOCUMENT_CODE_UNITS * 2;
+export const MAX_LOCAL_DATA_CODE_UNITS = 5_000_000;
+const MAX_DOCUMENT_STORAGE_BYTES = MAX_LOCAL_DATA_CODE_UNITS * 2;
 // UTF-8 文件最多每个码元 3 字节，所以读文件的字节上限仍是 15_000_000。
-const MAX_BACKUP_FILE_BYTES = MAX_DOCUMENT_CODE_UNITS * 3;
+const MAX_BACKUP_FILE_BYTES = MAX_LOCAL_DATA_CODE_UNITS * 3;
 const MAX_CALENDAR_VALIDATION_WORK = 512;
 const PROFILE_KEYS = ["income", "timeZone", "workDays", "periods", "exceptions", "updatedAt", "scheduleSource"] as const;
 
@@ -132,6 +132,10 @@ export function parseLocalBackup(raw: string): LocalBackupParseResult {
   } catch {
     return { status: "invalid", reason: "malformed" };
   }
+  return decodeLocalBackup(value);
+}
+
+export function decodeLocalBackup(value: unknown): LocalBackupParseResult {
   if (!isRecord(value)) return { status: "invalid", reason: "malformed" };
   if (typeof value.format === "string" && value.format !== LOCAL_DATA_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   const allowedKeys = Object.hasOwn(value, "exported_at")

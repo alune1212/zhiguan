@@ -1,19 +1,20 @@
 import {
-  LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY, parseLocalBackup, prepareLocalData,
+  LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY, MAX_LOCAL_DATA_CODE_UNITS, decodeLocalBackup, prepareLocalData,
   readLocalData, restoreInvalidLocalData, restoreLocalData, type LocalDataDocument, type LocalDataReadResult,
 } from "./local-data";
 import {
-  DISCUSSIONS_STORAGE_KEY, isDiscussionsDocument, prepareDiscussions, readDiscussions,
+  DISCUSSIONS_STORAGE_KEY, MAX_DISCUSSIONS_CODE_UNITS, isDiscussionsDocument, prepareDiscussions, readDiscussions,
   type DiscussionsDocument, type DiscussionsReadResult,
 } from "./discussion-store";
 import { DISCUSSIONS_LOCK, LOCAL_DATA_LOCK, checkStorageBaseline, withStorageLock } from "./local-storage";
-import { storageBytes } from "./storage-bytes";
 
 export const PORTABLE_BACKUP_FORMAT = "zhiguan-local-backup@2" as const;
 
-const MAX_DOCUMENT_CODE_UNITS = 5_000_000;
-const MAX_DOCUMENT_STORAGE_BYTES = MAX_DOCUMENT_CODE_UNITS * 2;
-const MAX_BACKUP_FILE_BYTES = MAX_DOCUMENT_CODE_UNITS * 3;
+// 包络只有固定的格式、导出时间和两个键。额外空间兼容旧程序输出的两空格缩进。
+const MAX_COMPACT_CODE_UNITS = MAX_LOCAL_DATA_CODE_UNITS + MAX_DISCUSSIONS_CODE_UNITS + 256;
+const MAX_PRETTY_CODE_UNITS = MAX_COMPACT_CODE_UNITS * 4;
+// 每码元最多占三个 UTF-8 字节，额外缩进仅有 ASCII 字节。
+const MAX_BACKUP_FILE_BYTES = MAX_COMPACT_CODE_UNITS * 3 + (MAX_PRETTY_CODE_UNITS - MAX_COMPACT_CODE_UNITS);
 
 export type PortableBackup =
   | { readonly status: "valid"; readonly kind: "v1"; readonly document: LocalDataDocument }
@@ -27,14 +28,11 @@ export function createPortableBackup(
 ): string {
   if (discussions !== null && !isDiscussionsDocument(discussions)) throw new RangeError("invalid-discussions");
   if (!Number.isFinite(exportedAt.getTime())) throw new RangeError("invalid-local-data");
-  const profile = parseLocalBackup(JSON.stringify(document));
-  if (profile.status !== "valid") throw new RangeError("invalid-local-data");
-  return `${JSON.stringify({
-    format: PORTABLE_BACKUP_FORMAT,
-    exported_at: exportedAt.toISOString(),
-    profile: document,
-    discussions,
-  }, null, 2)}\n`;
+  const profile = decodeLocalBackup(document);
+  if (profile.status !== "valid" || !fitsDocument(profile.document, MAX_LOCAL_DATA_CODE_UNITS)) throw new RangeError("invalid-local-data");
+  if (discussions && !fitsDocument(discussions, MAX_DISCUSSIONS_CODE_UNITS)) throw new RangeError("invalid-discussions");
+  const value = { format: PORTABLE_BACKUP_FORMAT, exported_at: exportedAt.toISOString(), profile: profile.document, discussions };
+  return `${JSON.stringify(value)}\n`;
 }
 
 export async function parsePortableBackupFile(file: Pick<File, "size" | "text">): Promise<PortableBackup> {
@@ -43,7 +41,7 @@ export async function parsePortableBackupFile(file: Pick<File, "size" | "text">)
 }
 
 export function parsePortableBackup(raw: string): PortableBackup {
-  if (storageBytes(raw) > MAX_DOCUMENT_STORAGE_BYTES) return { status: "invalid", reason: "malformed" };
+  if (raw.length > MAX_PRETTY_CODE_UNITS) return { status: "invalid", reason: "malformed" };
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -52,7 +50,8 @@ export function parsePortableBackup(raw: string): PortableBackup {
   }
   if (!isRecord(value) || typeof value.format !== "string") return { status: "invalid", reason: "malformed" };
   if (value.format === LOCAL_DATA_FORMAT) {
-    const parsed = parseLocalBackup(raw);
+    if (raw.length > MAX_LOCAL_DATA_CODE_UNITS) return { status: "invalid", reason: "malformed" };
+    const parsed = decodeLocalBackup(value);
     return parsed.status === "valid"
       ? { status: "valid", kind: "v1", document: parsed.document }
       : { status: "invalid", reason: parsed.reason };
@@ -60,10 +59,18 @@ export function parsePortableBackup(raw: string): PortableBackup {
   if (value.format !== PORTABLE_BACKUP_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   if (!hasExactKeys(value, ["format", "exported_at", "profile", "discussions"])) return { status: "invalid", reason: "malformed" };
   if (!isIsoDate(value.exported_at)) return { status: "invalid", reason: "malformed" };
-  const profile = parseLocalBackup(JSON.stringify(value.profile));
-  if (profile.status !== "valid") return { status: "invalid", reason: "malformed" };
-  if (value.discussions !== null && !isDiscussionsDocument(value.discussions)) return { status: "invalid", reason: "malformed" };
+  const profile = decodeLocalBackup(value.profile);
+  if (profile.status !== "valid" || !fitsDocument(profile.document, MAX_LOCAL_DATA_CODE_UNITS)) return { status: "invalid", reason: "malformed" };
+  if (value.discussions !== null && (!isDiscussionsDocument(value.discussions) || !fitsDocument(value.discussions, MAX_DISCUSSIONS_CODE_UNITS))) return { status: "invalid", reason: "malformed" };
   return { status: "valid", kind: "v2", document: profile.document, discussions: value.discussions };
+}
+
+function fitsDocument(value: LocalDataDocument | DiscussionsDocument, maxCodeUnits: number): boolean {
+  try {
+    return JSON.stringify(value).length <= maxCodeUnits;
+  } catch {
+    return false;
+  }
 }
 
 type ReadDocument = LocalDataReadResult | DiscussionsReadResult;

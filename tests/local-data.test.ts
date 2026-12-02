@@ -20,8 +20,9 @@ import {
   type LocalDataContent,
 } from "../src/domain/local-data";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
-import { clearAllLocalData, parsePortableBackup, readPortableBackup, restorePortableBackup } from "../src/domain/portable-backup";
+import { clearAllLocalData, createPortableBackup, parsePortableBackup, parsePortableBackupFile, PORTABLE_BACKUP_FORMAT, readPortableBackup, restorePortableBackup } from "../src/domain/portable-backup";
 import { DISCUSSIONS_FORMAT, DISCUSSIONS_STORAGE_KEY, readDiscussions } from "../src/domain/discussion-store";
+import { defaultPersonas } from "../src/domain/personas";
 import { storageBytes } from "../src/domain/storage-bytes";
 
 class MemoryStorage implements Storage {
@@ -95,6 +96,12 @@ describe("backup file read boundary", () => {
     expect(parsePortableBackup(" ".repeat(5_000_001))).toEqual({ status: "invalid", reason: "malformed" });
   });
 
+  it("整库文件先检查物理字节上限", async () => {
+    const text = vi.fn(async () => "{}");
+    expect(await parsePortableBackupFile({ size: 50_000_000, text })).toEqual({ status: "invalid", reason: "malformed" });
+    expect(text).not.toHaveBeenCalled();
+  });
+
   it("accepts a valid UTF-8 backup with multibyte text", async () => {
     const raw = JSON.stringify({
       format: LOCAL_DATA_FORMAT,
@@ -159,6 +166,37 @@ describe("local document size", () => {
     expect(storageBytes(atLimit)).toBe(10_000_000);
     expect(parseLocalBackup(atLimit).status).toBe("valid");
     expect(parsePortableBackup(`${atLimit} `)).toEqual({ status: "invalid", reason: "malformed" });
+  });
+});
+
+describe("整库备份容量", () => {
+  const at = new Date("2026-09-22T10:00:00.000Z");
+  const discussions = { format: DISCUSSIONS_FORMAT, revision: "旧讨论", personas: defaultPersonas(), records: [] };
+  const favorite = { id: "演示", savedAt: at.toISOString(), snapshot };
+
+  it("此前的缩进备份超过单文档上限时仍可导入", () => {
+    const document = { format: LOCAL_DATA_FORMAT, revision: "旧资料", profile, favorites:
+      Array.from({ length: 1100 }, (_, index) => ({ ...favorite, id: String(index) })) };
+    const previous = JSON.stringify({ format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: document, discussions }, null, 2);
+    expect(JSON.stringify(document).length).toBeLessThan(5_000_000);
+    expect(previous.length).toBeGreaterThan(5_000_000);
+    const parsed = parsePortableBackup(previous);
+    expect(parsed.status).toBe("valid");
+    if (parsed.status === "valid") expect(parsed.document.favorites.length).toBe(1100);
+  });
+
+  it("两份文档均合规时允许合计超过单文档上限，超限的子文档仍被拒绝", () => {
+    const document = { format: LOCAL_DATA_FORMAT, revision: "资料", profile, favorites: [favorite] };
+    const spare = 5_000_000 - JSON.stringify(document).length - 128;
+    const large = { ...document, favorites: [{ ...favorite, id: "字".repeat(spare) }] };
+    const raw = createPortableBackup(large, discussions, at);
+    expect(raw.length).toBeGreaterThan(5_000_000);
+    expect(parsePortableBackup(raw).status).toBe("valid");
+
+    const oversized = { ...large, favorites: [{ ...favorite, id: "字".repeat(5_000_000) }] };
+    expect(() => createPortableBackup(oversized, discussions, at)).toThrow("invalid-local-data");
+    expect(parsePortableBackup(JSON.stringify({ format: PORTABLE_BACKUP_FORMAT, exported_at: at.toISOString(), profile: oversized, discussions })))
+      .toEqual({ status: "invalid", reason: "malformed" });
   });
 });
 

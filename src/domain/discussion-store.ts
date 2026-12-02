@@ -10,7 +10,8 @@ export const DISCUSSIONS_FORMAT = "zhiguan-discussions@1" as const;
 export const DISCUSSIONS_STORAGE_KEY = "zhiguan.discussions@1";
 
 /** 浏览器按 UTF-16 码元×2 计入 localStorage 配额；4_000_000 字节等于改成 UTF-8 之前的 200 万码元。 */
-const MAX_STORAGE_BYTES = 4_000_000;
+export const MAX_DISCUSSIONS_CODE_UNITS = 2_000_000;
+const MAX_STORAGE_BYTES = MAX_DISCUSSIONS_CODE_UNITS * 2;
 const MAX_RECORDS = 100;
 const MAX_SPEECH_SENTENCES = (MAX_MODEL_ITEMS + 1) * MAX_MODEL_TEXT;
 const MAX_SYNTHESIS_SENTENCES = MAX_MODEL_ITEMS * MAX_MODEL_TEXT;
@@ -160,13 +161,6 @@ export async function clearDiscussions(expectedRevision: string | null): Promise
 
 export async function clearInvalidDiscussions(expectedRaw: string): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
   return withCurrentDiscussions({ damagedRaw: expectedRaw }, removeDocument);
-}
-
-export async function replaceDiscussions(document: DiscussionsDocument | null, expectedRevision: string | null): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
-  if (document !== null && !isDiscussionsDocument(document)) return { status: "invalid", reason: "invalid-document" };
-  return withCurrentDiscussions(expectedRevision, () => document === null
-    ? removeDocument()
-    : writeDocument({ personas: [...document.personas], records: [...document.records] }));
 }
 
 function parseStored(raw: string): DiscussionsReadResult {
