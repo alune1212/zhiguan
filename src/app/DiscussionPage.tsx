@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CATEGORY_SUGGESTIONS, holdingSuggestionFor } from "../domain/categories";
 import { parseAmount } from "../domain/calculation";
-import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate, createPendingDiscussionSave } from "../domain/discussion-autosave";
+import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate } from "../domain/discussion-autosave";
 import { cardForDiscussion, discussionFingerprint, discussionIsComplete, previewProblems, renderPreview, synthesisPayload, visibleDecision, type BoundDecision, type CitedSpeech } from "../domain/discussion-payload";
 import { isChangeCondition, leaningWording } from "../domain/model-output";
 import {
@@ -172,10 +172,10 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const confirmedRef = useRef<string | null>(null);
   const roundsFingerprintRef = useRef<string | null>(null);
   const writeQueue = useRef(createWriteQueue());
-  const leaveFlushRef = useRef(createDiscussionLeaveFlush(createPendingDiscussionSave({
+  const leaveFlushRef = useRef(createDiscussionLeaveFlush({
     set: (callback, delayMs) => window.setTimeout(callback, delayMs),
-    clear: (handle) => window.clearTimeout(handle as number),
-  })));
+    clear: (handle) => window.clearTimeout(handle),
+  }));
   const speechHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -321,7 +321,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         setNotice(discussionWriteFailureNotice(result, "这次没有写入本地。页面上的内容还在，刷新后可能丢失。"));
       });
     };
-    leaveFlush.arm(persist, persist, 400);
+    leaveFlush.arm(persist, 400);
     return () => leaveFlush.disarm();
   }, [card, complete, draft, decision, fingerprint, personas, rationale, round1, round2, saveSnapshot]);
 

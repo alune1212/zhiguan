@@ -4,12 +4,11 @@ import {
   bindDiscussionSaveFlush,
   createDiscussionLeaveFlush,
   createDiscussionSaveGate,
-  createPendingDiscussionSave,
 } from "../src/domain/discussion-autosave";
 
 function pendingSaver() {
   let callback: (() => void) | null = null;
-  const pending = createPendingDiscussionSave({
+  const leaveFlush = createDiscussionLeaveFlush({
     set(next) {
       callback = next;
       return 1;
@@ -18,7 +17,7 @@ function pendingSaver() {
       return undefined;
     },
   });
-  return { pending, fire: () => callback?.() };
+  return { leaveFlush, fire: () => callback?.() };
 }
 
 function eventHost() {
@@ -41,48 +40,37 @@ function eventHost() {
 
 describe("discussion autosave leave flush", () => {
   it("400ms 内离开页面仍写完已完成的讨论，取消掉的定时器不会再写一次", () => {
-    const { pending, fire } = pendingSaver();
-    const leaveFlush = createDiscussionLeaveFlush(pending);
+    const { leaveFlush, fire } = pendingSaver();
     const writes: string[] = [];
-    leaveFlush.arm(
-      () => writes.push("now"),
-      () => writes.push("later"),
-      400,
-    );
+    leaveFlush.arm(() => writes.push("已保存"), 400);
     leaveFlush.disarm();
     leaveFlush.leave();
     fire();
-    expect(writes).toEqual(["now"]);
+    expect(writes).toEqual(["已保存"]);
   });
 
   it("延迟保存已经触发后再离开，不会再写一次", () => {
-    const { pending, fire } = pendingSaver();
-    const leaveFlush = createDiscussionLeaveFlush(pending);
+    const { leaveFlush, fire } = pendingSaver();
     const writes: string[] = [];
-    leaveFlush.arm(
-      () => writes.push("now"),
-      () => writes.push("later"),
-      400,
-    );
+    leaveFlush.arm(() => writes.push("已保存"), 400);
     fire();
     expect(() => leaveFlush.leave()).not.toThrow();
-    expect(writes).toEqual(["later"]);
+    expect(writes).toEqual(["已保存"]);
   });
 
   it("pagehide、进入后台和卸载会立刻保存，页面仍可见时不会提前写", () => {
-    const { pending } = pendingSaver();
-    const leaveFlush = createDiscussionLeaveFlush(pending);
+    const { leaveFlush } = pendingSaver();
     const host = eventHost();
     const writes: string[] = [];
     const stop = bindDiscussionSaveFlush(() => leaveFlush.leave(), { window: host, document: host });
-    leaveFlush.arm(() => writes.push("now"), () => writes.push("later"), 400);
+    leaveFlush.arm(() => writes.push("now"), 400);
     host.emit("visibilitychange");
     expect(writes).toEqual([]);
     host.emit("pagehide");
     host.visibilityState = "hidden";
     host.emit("visibilitychange");
     expect(writes).toEqual(["now"]);
-    leaveFlush.arm(() => writes.push("route"), () => writes.push("later-route"), 400);
+    leaveFlush.arm(() => writes.push("route"), 400);
     stop();
     expect(writes).toEqual(["now", "route"]);
   });
