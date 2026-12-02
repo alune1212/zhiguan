@@ -85,6 +85,22 @@ export function createPurchaseSnapshot(
     comparison_month: context.comparisonMonth,
     time_zone: context.timeZone,
     ruleset_version: PURCHASE_RULESET_VERSION,
+    ...snapshotFields(input, output, decision),
+  };
+}
+
+// ADR-0003 的旧格式保留原字段，不推断月份和时区。
+export function createExportJson(input: DecisionInput, output: CalculationOutput, decision: PurchaseDecision): string {
+  const snapshot = {
+    format: "zhiguan-purchase-decision@1",
+    exported_at: new Date().toISOString(),
+    ...snapshotFields(input, output, decision),
+  };
+  return `${JSON.stringify(snapshot, null, 2)}\n`;
+}
+
+function snapshotFields(input: DecisionInput, output: CalculationOutput, decision: PurchaseDecision) {
+  return {
     currency: CURRENCY,
     period: PERIOD,
     inputs: {

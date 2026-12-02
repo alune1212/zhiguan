@@ -11,8 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { confirmPurchaseInput, estimatesAfterEdit, estimatesFromInput } from "./purchase-evidence";
 import { downloadJson } from "./download";
 import {
-  CURRENCY,
-  PERIOD,
   calculateDecision,
   type CalculationOutput,
   type DecisionInput,
@@ -125,46 +123,6 @@ export function updateWorkTimeMode(input: DecisionInput, mode: Exclude<WorkTimeI
     workHours: "",
     workTime: mode === "custom" ? { mode, daysPerWeek: "", hoursPerDay: "" } : { mode },
   };
-}
-
-export function createExportJson(input: DecisionInput, output: CalculationOutput, decision: PurchaseDecision): string {
-  const payload = {
-    format: "zhiguan-purchase-decision@1",
-    exported_at: new Date().toISOString(),
-    currency: CURRENCY,
-    period: PERIOD,
-    inputs: {
-      income: input.income,
-      work_hours: output.workTime.workHours,
-      work_time_basis: output.workTime.basis,
-      fixed_expenses: input.fixedExpenses,
-      purchase_amount: input.purchaseAmount,
-      tax_basis: input.taxBasis || null,
-      fixed_cost_coverage: input.fixedCostCoverage || null,
-      purchase_included: input.purchaseIncluded || null,
-      value_expectation: input.valueExpectation,
-      evidence: { ...input.evidence, workHours: output.workTime.evidence },
-    },
-    results: output.results.map((item) => ({
-      id: item.id,
-      label: item.label,
-      availability: item.availability,
-      evidence_status: item.evidenceStatus,
-      exact: item.exact,
-      display: item.display,
-      unit: item.unit,
-      formula: item.formula,
-      dependencies: item.dependencyFieldIds,
-      reasons: item.reasonCodes,
-      source: item.source,
-    })),
-    decision: {
-      code: decision.code || null,
-      rationale: decision.rationale || null,
-      review_condition: decision.reviewCondition || null,
-    },
-  };
-  return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
 export interface AppProps {
