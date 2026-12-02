@@ -120,6 +120,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const [openRecordId, setOpenRecordId] = useState<string | null>(null);
   const [library, setLibrary] = useState<DiscussionsReadResult>({ status: "empty" });
   const [notice, setNotice] = useState<string | null>(null);
+  const parsing = useRef<AbortController | null>(null);
   const [parseNotice, setParseNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ readonly kind: "delete" | "clear"; readonly id?: string } | null>(null);
   const gateRef = useRef(createDiscussionSaveGate());
@@ -144,7 +145,13 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     }).catch(() => {
       if (!controller.signal.aborted) setProvider(null);
     });
-    return () => controller.abort();
+    const cancelParse = () => parsing.current?.abort();
+    window.addEventListener("pagehide", cancelParse);
+    return () => {
+      window.removeEventListener("pagehide", cancelParse);
+      cancelParse();
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -284,7 +291,12 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     const text = draft.sentence.trim();
     if (!text) return;
     setParseNotice(null);
-    const parsed = await parsePurchaseSentence(text);
+    parsing.current?.abort();
+    const controller = new AbortController();
+    parsing.current = controller;
+    const parsed = await parsePurchaseSentence(text, controller.signal);
+    if (controller.signal.aborted) return;
+    parsing.current = null;
     if (!parsed) {
       setParseNotice("这次没有识别出来。可以直接填写，不会自动重试。");
       return;
@@ -390,7 +402,11 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="parse-heading">用一句话说明</h2>
         <p>可以跳过。识别会把这一句话发给 DeepSeek（{provider?.host ?? "api.deepseek.com"}）。不会发送收入资料，也不会生成购买建议。</p>
         <label htmlFor="purchase-sentence">想买什么、多少钱、什么类别</label>
-        <textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => updateDraft({ sentence: event.currentTarget.value })} />
+        <textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => {
+          parsing.current?.abort();
+          setParseNotice(null);
+          updateDraft({ sentence: event.currentTarget.value });
+        }} />
         <Button type="button" variant="secondary" onClick={() => void applyParse()} disabled={draft.sentence.trim().length === 0 || !serviceAvailable}>识别价格和类别</Button>
         {parseNotice ? <p role="status">{parseNotice}</p> : null}
       </section>

@@ -202,6 +202,32 @@ describe("discussion page save", () => {
     expect(relation.value).toBe("亲友");
   });
 
+  it("后提交的识别只补空栏，较早的响应不会抢填或覆盖用户输入", async () => {
+    const finishes = new Map<string, (value: Response) => void>();
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+      if (path === "/api/provider") return Promise.resolve(Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true }));
+      const { text } = JSON.parse(String(init?.body));
+      return new Promise<Response>((resolve) => finishes.set(text, resolve));
+    });
+    const view = mount();
+    roots.push(view);
+    await settle();
+    const sentence = document.querySelector("#purchase-sentence") as HTMLTextAreaElement;
+    const price = document.querySelector("#purchase-price") as HTMLInputElement;
+    const category = document.querySelector("#purchase-category") as HTMLInputElement;
+    await act(async () => fill(sentence, "第一句话"));
+    await act(async () => press("识别价格和类别"));
+    await act(async () => fill(sentence, "第二句话"));
+    await act(async () => press("识别价格和类别"));
+    await act(async () => fill(price, "80"));
+    await act(async () => finishes.get("第一句话")?.(Response.json({ price: "20", category: "家电" })));
+    expect(category.value).toBe("");
+    await act(async () => finishes.get("第二句话")?.(Response.json({ price: "30", category: "书籍" })));
+    expect(category.value).toBe("书籍");
+    expect(price.value).toBe("80");
+    expect(document.body.textContent).toContain("确认类别");
+  });
+
   it("选完决定后 400ms 内卸载，讨论已经写进本地", async () => {
     const view = mount();
     roots.push(view);
