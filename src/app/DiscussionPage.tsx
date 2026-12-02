@@ -26,9 +26,8 @@ import {
 import { buildFactCard, factCardForModel, type FactCard, type FactEvidence, type FactField } from "../domain/fact-card";
 import { calculateIncome, type IncomeProfile } from "../domain/income";
 import { defaultPersonas, personaProblems, type Persona } from "../domain/personas";
-import type { PurchaseDecisionCode } from "../domain/purchase-snapshot";
+import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
 import { checkSpeech, isUsableSentence, sentenceNote, usableText, type SpeechSentence } from "../domain/speech-check";
-import { DECISION_OPTIONS } from "./App";
 import { loadProvider, parsePurchaseSentence, requestPersona, requestSynthesis, type ProviderStatus } from "./discussion-client";
 
 const EVIDENCE_LABEL: Record<FactEvidence, string> = {

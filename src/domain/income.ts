@@ -6,26 +6,23 @@ import {
   type InputErrorCode,
 } from "./calculation";
 
-export type IncomeProfileScheduleSource = "default" | "user-confirmed";
-export type IncomeException = "work" | "rest";
+import {
+  isValidTimeZone,
+  parseTime,
+  periodMinutes,
+  type IncomeException,
+  type IncomePeriod,
+  type IncomeProfileScheduleSource,
+  type WorkSchedule,
+} from "./work-schedule";
 
+export const PURCHASE_RULESET_VERSION = "zhiguan-income-calendar@1" as const;
 export const MAX_INCOME_PERIODS = 48;
 export const MAX_INCOME_EXCEPTIONS = 3660;
 
-export interface IncomePeriod {
-  readonly start: string;
-  readonly end: string;
-  readonly endDayOffset: 0 | 1;
-}
-
-export interface IncomeProfile {
+export interface IncomeProfile extends WorkSchedule {
   readonly income: string;
-  readonly timeZone: string;
-  readonly workDays: readonly number[];
-  readonly periods: readonly IncomePeriod[];
-  readonly exceptions: Readonly<Record<string, IncomeException>>;
   readonly updatedAt: string;
-  readonly scheduleSource: IncomeProfileScheduleSource;
 }
 
 export type IncomeProfileField = "profile" | "income" | "timeZone" | "workDays" | "periods" | "exceptions" | "updatedAt" | "scheduleSource";
@@ -72,7 +69,6 @@ const DEFAULT_PERIODS: readonly IncomePeriod[] = [
   { start: "13:00", end: "18:00", endDayOffset: 0 },
 ];
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/u;
-const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/u;
 const SECOND_MS = 1000;
 
 interface CalendarDate {
@@ -136,16 +132,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function isValidTimeZone(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date(0));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function dateParts(value: string): CalendarDate | null {
   const match = DATE_PATTERN.exec(value);
   if (!match) return null;
@@ -183,21 +169,6 @@ function addDays(value: string, amount: number): string {
 function addSupportedDays(value: string, amount: number): string | null {
   const result = addDays(value, amount);
   return dateParts(result) ? result : null;
-}
-
-function parseTime(value: string): { hour: number; minute: number } | null {
-  const match = TIME_PATTERN.exec(value);
-  return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
-}
-
-function periodMinutes(period: IncomePeriod): { start: number; end: number } | null {
-  const start = parseTime(period.start);
-  const end = parseTime(period.end);
-  if (!start || !end) return null;
-  return {
-    start: start.hour * 60 + start.minute,
-    end: period.endDayOffset * 24 * 60 + end.hour * 60 + end.minute,
-  };
 }
 
 let cachedFormatter: { readonly timeZone: string; readonly formatter: Intl.DateTimeFormat } | null = null;
@@ -287,49 +258,27 @@ function profileHasOverlap(
 }
 
 export function validateWorkTimeBasis(input: unknown): boolean {
-  const profile = asRecord(input);
-  if (!profile) return false;
-  if (!isValidTimeZone(profile.timeZone)) return false;
-
-  if (!Array.isArray(profile.workDays)) return false;
-  if (profile.workDays.length > 7) return false;
-  if (!profile.workDays.every((day) => Number.isInteger(day) && (day as number) >= 1 && (day as number) <= 7)) return false;
-  if (new Set(profile.workDays).size !== profile.workDays.length) return false;
-
-  if (!Array.isArray(profile.periods)) return false;
-  if (profile.periods.length > MAX_INCOME_PERIODS) return false;
-  const parsedPeriods: IncomePeriod[] = [];
-  for (const value of profile.periods) {
-    const period = asRecord(value);
-    if (!period || typeof period.start !== "string" || typeof period.end !== "string"
-      || (period.endDayOffset !== 0 && period.endDayOffset !== 1)) return false;
-    const parsed = periodMinutes(period as unknown as IncomePeriod);
-    if (!parsed || parsed.end > parsed.start + 24 * 60
-      || (period.endDayOffset === 0 && parsed.end < parsed.start)) return false;
-    if (parsed.end === parsed.start) return false;
-    parsedPeriods.push({ start: period.start, end: period.end, endDayOffset: period.endDayOffset });
-  }
-
-  const exceptionsRecord = asRecord(profile.exceptions);
-  if (!exceptionsRecord) return false;
-  if (Object.keys(exceptionsRecord).length > MAX_INCOME_EXCEPTIONS) return false;
-  for (const [date, value] of Object.entries(exceptionsRecord)) {
-    if (!dateParts(date)) return false;
-    if (value !== "work" && value !== "rest") return false;
-  }
-
-  if (profile.scheduleSource !== "default" && profile.scheduleSource !== "user-confirmed") return false;
-  const typedExceptions: Record<string, IncomeException> = {};
-  for (const [date, value] of Object.entries(exceptionsRecord)) typedExceptions[date] = value as IncomeException;
-  return !profileHasOverlap(profile.workDays as number[], parsedPeriods, typedExceptions);
+  return readIncomeFields(input, "schedule").ok;
 }
 
 export function validateProfile(input: unknown): IncomeProfileValidation {
   const profile = asRecord(input);
   if (!profile) return { ok: false, issues: [{ field: "profile", code: "invalid-profile" }] };
+  const result = readIncomeFields(profile, "profile");
+  if (!result.ok) return result;
+  return { ok: true, value: { income: profile.income as string, ...result.value, updatedAt: profile.updatedAt as string } };
+}
+
+function readIncomeFields(input: unknown, scope: "schedule" | "profile"):
+  | { readonly ok: true; readonly value: WorkSchedule }
+  | { readonly ok: false; readonly issues: readonly IncomeProfileIssue[] } {
+  const profile = asRecord(input);
+  if (!profile) return { ok: false, issues: [{ field: "profile", code: "invalid-profile" }] };
   const issues: IncomeProfileIssue[] = [];
-  const amount = typeof profile.income === "string" ? parseAmount(profile.income, false) : null;
-  if (!amount || !amount.ok) issues.push({ field: "income", code: amount?.reasonCode ?? "invalid-input" });
+  if (scope === "profile") {
+    const amount = typeof profile.income === "string" ? parseAmount(profile.income, false) : null;
+    if (!amount || !amount.ok) issues.push({ field: "income", code: amount?.reasonCode ?? "invalid-input" });
+  }
   if (!isValidTimeZone(profile.timeZone)) issues.push({ field: "timeZone", code: "invalid-time-zone" });
 
   const workDays = Array.isArray(profile.workDays) ? profile.workDays : null;
@@ -383,8 +332,8 @@ export function validateProfile(input: unknown): IncomeProfileValidation {
     }
   }
 
-  if (typeof profile.updatedAt !== "string" || !Number.isFinite(Date.parse(profile.updatedAt))
-    || new Date(profile.updatedAt).toISOString() !== profile.updatedAt) {
+  if (scope === "profile" && (typeof profile.updatedAt !== "string" || !Number.isFinite(Date.parse(profile.updatedAt))
+    || new Date(profile.updatedAt).toISOString() !== profile.updatedAt)) {
     issues.push({ field: "updatedAt", code: "invalid-updated-at" });
   }
   if (profile.scheduleSource !== "default" && profile.scheduleSource !== "user-confirmed") {
@@ -403,12 +352,10 @@ export function validateProfile(input: unknown): IncomeProfileValidation {
   return {
     ok: true,
     value: {
-      income: profile.income as string,
       timeZone: profile.timeZone as string,
       workDays: [...workDays as number[]],
       periods,
       exceptions,
-      updatedAt: profile.updatedAt as string,
       scheduleSource: profile.scheduleSource as IncomeProfileScheduleSource,
     },
   };
@@ -698,4 +645,14 @@ export function calculateIncome(profileInput: unknown, now: Date): IncomeCalcula
     workTimeInput,
     reason: null,
   };
+}
+
+export function calculateIncomeForMonth(
+  profile: unknown,
+  month: string,
+): Pick<IncomeCalculation, "status" | "reason" | "comparisonMonth" | "totalWorkSeconds" | "workTimeInput"> {
+  // 月中距两侧边界足够远，所有支持时区下都属于所选月份。
+  const anchor = dateParts(`${month}-15`) ? new Date(`${month}-15T12:00:00.000Z`) : new Date(NaN);
+  const { status, reason, comparisonMonth, totalWorkSeconds, workTimeInput } = calculateIncome(profile, anchor);
+  return { status, reason, comparisonMonth, totalWorkSeconds, workTimeInput };
 }

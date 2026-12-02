@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   App,
   createExportJson,
-  DECISION_OPTIONS,
   inputErrorText,
   resultText,
   updateAllEvidence,
@@ -12,6 +11,7 @@ import {
   updateWorkTimeMode,
   visibleResultsFor,
 } from "../src/app/App";
+import { DECISION_OPTIONS } from "../src/domain/purchase-decision";
 import { calculateDecision, type CalculationOutput, type DecisionInput } from "../src/domain/calculation";
 
 const baseInput: DecisionInput = {

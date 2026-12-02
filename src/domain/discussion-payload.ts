@@ -1,5 +1,5 @@
 import type { FactCard } from "./fact-card";
-import type { PurchaseDecisionCode } from "./purchase-snapshot";
+import type { PurchaseDecisionCode } from "./purchase-decision";
 import { citationsWithPersonas, factCardForModel } from "./fact-card";
 import type { Persona } from "./personas";
 import { personaProblems } from "./personas";

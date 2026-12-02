@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { calculateDecision, type CalendarWorkTimeInput, type DecisionInput } from "../src/domain/calculation";
 import { calculateIncome, MAX_INCOME_EXCEPTIONS, MAX_INCOME_PERIODS } from "../src/domain/income";
+import { PURCHASE_RULESET_VERSION } from "../src/domain/income";
 import {
   createPurchaseSnapshot,
   isPurchaseSnapshotV2,
-  PURCHASE_RULESET_VERSION,
   PURCHASE_SNAPSHOT_FORMAT,
   serializePurchaseSnapshot,
 } from "../src/domain/purchase-snapshot";
@@ -100,6 +100,14 @@ describe("purchase snapshot v2", () => {
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, label: "已校验" }, ...snapshot.results.slice(1)] })).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, formula: "收入 × 2" }, ...snapshot.results.slice(1)] })).toBe(false);
     expect(isPurchaseSnapshotV2({ ...snapshot, results: [{ ...original, evidence_status: "user-confirmed" }, ...snapshot.results.slice(1)] })).toBe(false);
+  });
+
+  it("允许结果调换顺序，拒绝缺项、无效项或多余字段", () => {
+    const snapshot = createPurchaseSnapshot(baseInput, calculateDecision(baseInput), decision, context);
+    expect(isPurchaseSnapshotV2({ ...snapshot, results: [...snapshot.results].reverse() })).toBe(true);
+    for (const item of [null, {}, { ...snapshot.results[0], notes: "" }]) {
+      expect(isPurchaseSnapshotV2({ ...snapshot, results: [item, ...snapshot.results.slice(1)] })).toBe(false);
+    }
   });
 
   it("accepts semantically equal calculation objects with reordered keys", () => {

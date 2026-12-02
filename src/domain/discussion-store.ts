@@ -1,7 +1,7 @@
 import { isFactCard, type FactCard } from "./fact-card";
 import { leaningWording, MAX_MODEL_ITEMS, MAX_MODEL_TEXT } from "./model-output";
 import { isPersona, type Persona } from "./personas";
-import type { PurchaseDecisionCode } from "./purchase-snapshot";
+import { isPurchaseDecisionCode, type PurchaseDecisionCode } from "./purchase-decision";
 import { storageBytes } from "./storage-bytes";
 
 export const DISCUSSIONS_FORMAT = "zhiguan-discussions@1" as const;
@@ -14,7 +14,6 @@ const MAX_RECORDS = 100;
 const MAX_SPEECH_SENTENCES = (MAX_MODEL_ITEMS + 1) * MAX_MODEL_TEXT;
 const MAX_SYNTHESIS_SENTENCES = MAX_MODEL_ITEMS * MAX_MODEL_TEXT;
 const MAX_RATIONALE = 2000;
-const DECISION_CODES = ["buy", "wait", "adjust-conditions", "do-not-buy", "undecided"] as const;
 
 export interface StoredSentence {
   readonly text: string;
@@ -329,7 +328,7 @@ function isSentence(value: unknown): value is StoredSentence {
 
 function isDecision(value: unknown): value is DiscussionDecision {
   return hasExactKeys(value, ["code", "rationale"])
-    && typeof value.code === "string" && (DECISION_CODES as readonly string[]).includes(value.code)
+    && isPurchaseDecisionCode(value.code)
     && typeof value.rationale === "string" && [...value.rationale].length <= MAX_RATIONALE;
 }
 

@@ -20,13 +20,12 @@ import { downloadJson } from "./download";
 import { isPausedIncomeCurrent, parseAnimatedAmount, shouldAnimateIncome, type IncomeMotionFrame } from "./income-motion";
 import {
   calculateIncome,
+  calculateIncomeForMonth,
   defaultProfile,
   MAX_INCOME_EXCEPTIONS,
   MAX_INCOME_PERIODS,
   validateProfile,
   type IncomeCalculation,
-  type IncomeException,
-  type IncomePeriod,
   type IncomeProfile,
   type IncomeProfileIssue,
 } from "../domain/income";
@@ -45,10 +44,12 @@ import {
   type LocalDataDocument,
   type LocalDataReadResult,
 } from "../domain/local-data";
-import { parseAmount, type DecisionInput, type WorkTimeInput } from "../domain/calculation";
+import { parseAmount, type DecisionInput } from "../domain/calculation";
 import { clearDiscussions, clearInvalidDiscussions, readDiscussions, replaceDiscussions } from "../domain/discussion-store";
 import { createPortableBackup, parsePortableBackupFile } from "../domain/portable-backup";
-import type { PurchaseSnapshotV2 } from "../domain/purchase-snapshot";
+import { dailyPlannedMinutes, type IncomeException, type IncomePeriod } from "../domain/work-schedule";
+import { DECISION_OPTIONS } from "../domain/purchase-decision";
+import { decisionInputFromSnapshot, type PurchaseSnapshotV2 } from "../domain/purchase-snapshot";
 
 type Screen = "setup" | "discussion" | "dashboard" | "purchase" | "favorites";
 
@@ -107,20 +108,9 @@ function validationMessage(issue: IncomeProfileIssue): string {
   return "资料格式有误，请检查后再保存。";
 }
 
-function minuteOfDay(value: string): number | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/u.exec(value);
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-}
-
 function plannedHours(periods: readonly IncomePeriod[]): string {
-  let minutes = 0;
-  for (const period of periods) {
-    const start = minuteOfDay(period.start);
-    const end = minuteOfDay(period.end);
-    if (start === null || end === null) return "待完善";
-    minutes += end + period.endDayOffset * 1440 - start;
-  }
-  return minutes > 0 ? `${Number((minutes / 60).toFixed(2))} 小时` : "待完善";
+  const minutes = dailyPlannedMinutes(periods);
+  return minutes === null ? "待完善" : `${Number((minutes / 60).toFixed(2))} 小时`;
 }
 
 function weekdaySummary(workDays: readonly number[]): string {
@@ -429,87 +419,6 @@ function calculationReasonText(calculation: IncomeCalculation): string | null {
   }
 }
 
-function localMonthAnchor(month: string, timeZone: string): Date | null {
-  const match = /^(\d{4})-(\d{2})$/u.exec(month);
-  if (!match) return null;
-  const target = Date.UTC(Number(match[1]), Number(match[2]) - 1, 15, 12);
-  let epoch = target;
-  try {
-    const formatter = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    });
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const parts = Object.fromEntries(formatter.formatToParts(new Date(epoch)).map((part) => [part.type, part.value]));
-      const localAsUtc = Date.UTC(
-        Number(parts.year), Number(parts.month) - 1, Number(parts.day),
-        Number(parts.hour), Number(parts.minute), Number(parts.second),
-      );
-      const difference = target - localAsUtc;
-      if (difference === 0) break;
-      epoch += difference;
-    }
-    const result = new Date(epoch);
-    return Number.isFinite(result.getTime()) ? result : null;
-  } catch {
-    return null;
-  }
-}
-
-function decisionLabel(snapshot: PurchaseSnapshotV2): string {
-  switch (snapshot.decision.code) {
-    case "buy": return "现在买";
-    case "wait": return "再等等";
-    case "adjust-conditions": return "换个条件再看";
-    case "do-not-buy": return "这次不买";
-    case "undecided": return "还没想好";
-    default: return "尚未决定";
-  }
-}
-
-function workTimeFromSnapshot(snapshot: PurchaseSnapshotV2): WorkTimeInput {
-  const basis = snapshot.inputs.work_time_basis;
-  if (basis.mode === "calendar") {
-    return {
-      mode: "calendar",
-      comparisonMonth: snapshot.comparison_month,
-      timeZone: snapshot.time_zone,
-      totalWorkSeconds: basis.total_work_seconds ?? "0",
-      workDays: basis.work_days ?? [],
-      periods: basis.periods ?? [],
-      exceptions: basis.exceptions ?? {},
-      scheduleSource: basis.schedule_source ?? "default",
-    };
-  }
-  if (basis.mode === "custom" && basis.days_per_week && basis.hours_per_day) {
-    return { mode: "custom", daysPerWeek: basis.days_per_week, hoursPerDay: basis.hours_per_day };
-  }
-  if (basis.mode === "five-day" || basis.mode === "six-day" || basis.mode === "monthly") return { mode: basis.mode };
-  return { mode: "unselected" };
-}
-
-function inputFromSnapshot(snapshot: PurchaseSnapshotV2): DecisionInput {
-  const input = snapshot.inputs;
-  return {
-    income: input.income,
-    workHours: input.work_hours,
-    workTime: workTimeFromSnapshot(snapshot),
-    fixedExpenses: input.fixed_expenses,
-    purchaseAmount: input.purchase_amount,
-    taxBasis: input.tax_basis ?? "after-tax",
-    fixedCostCoverage: input.fixed_cost_coverage ?? "",
-    purchaseIncluded: input.purchase_included ?? "",
-    valueExpectation: input.value_expectation,
-    evidence: input.evidence,
-  };
-}
-
 function newPurchaseInput(profile: IncomeProfile, calculation: IncomeCalculation | null): DecisionInput {
   return {
     income: profile.income,
@@ -536,15 +445,17 @@ export function favoriteRecalculationInput(
   calculation: IncomeCalculation | null,
 ): DecisionInput | null {
   if (!profile) return null;
-  const savedInput = inputFromSnapshot(snapshot);
-  const savedWorkTime = workTimeFromSnapshot(snapshot);
+  const savedInput = decisionInputFromSnapshot(snapshot);
+  const savedWorkTime = savedInput.workTime;
+  const incompleteCustom = savedWorkTime.mode === "custom" && (!savedWorkTime.daysPerWeek || !savedWorkTime.hoursPerDay);
   const workTime = savedWorkTime.mode === "calendar"
     ? calculation?.workTimeInput ?? { mode: "unselected" as const }
-    : savedWorkTime;
+    : incompleteCustom ? { mode: "unselected" as const } : savedWorkTime;
   const income = profile.income;
   return {
     ...savedInput,
     income,
+    taxBasis: savedInput.taxBasis || "after-tax",
     workHours: workTime.mode === "monthly" ? savedInput.workHours : "",
     workTime,
     evidence: {
@@ -575,7 +486,7 @@ export function FavoriteCard({
           <p className="eyebrow">{snapshot.comparison_month} · 收藏于 {dateTimeDisplay(favorite.savedAt, snapshot.time_zone)}</p>
           <h2>{snapshot.inputs.value_expectation || "一笔购买"}</h2>
         </div>
-        <Badge variant="secondary" className="income-decision-label">{decisionLabel(snapshot)}</Badge>
+        <Badge variant="secondary" className="income-decision-label">{DECISION_OPTIONS.find((option) => option.code === snapshot.decision.code)?.label ?? "尚未决定"}</Badge>
       </div>
       <p className="income-favorite-result"><span>当时工作时间等价</span><strong>{workTimeResult?.display ?? "资料不足"}</strong></p>
       <p>当时金额 {snapshotCurrencyDisplay(snapshot.inputs.purchase_amount)} · 这是收藏时的结果，不会自动重算。</p>
@@ -620,7 +531,6 @@ export function IncomeApp() {
   const [settingsDrafting, setSettingsDrafting] = useState(false);
   const [basisOpen, setBasisOpen] = useState(false);
   const [purchaseInput, setPurchaseInput] = useState<DecisionInput | undefined>();
-  const [purchaseContext, setPurchaseContext] = useState<{ comparisonMonth: string; timeZone: string } | null>(null);
   const [purchaseKey, setPurchaseKey] = useState(0);
   const lastRawRef = useRef<string | null>(null);
   const operationGenerationRef = useRef(0);
@@ -875,13 +785,12 @@ export function IncomeApp() {
     else void commitProfile(validation.value);
   };
 
-  const startPurchase = (initialInput?: DecisionInput, context?: { comparisonMonth: string; timeZone: string }) => {
-    if (!profile && !context) {
+  const startPurchase = (initialInput?: DecisionInput) => {
+    if (!profile) {
       setNotice("当前还没有可用的基础资料，请先回到设置页填写收入与作息。");
       return;
     }
-    setPurchaseInput(initialInput ?? (profile ? newPurchaseInput(profile, calculation) : undefined));
-    setPurchaseContext(context ?? null);
+    setPurchaseInput(initialInput ?? newPurchaseInput(profile, calculation));
     setPurchaseKey((current) => current + 1);
     setView("purchase");
   };
@@ -1099,25 +1008,19 @@ export function IncomeApp() {
   };
 
   const adoptMonth = (month: string, input: DecisionInput) => {
-    if (!profile) {
-      if (purchaseContext) setPurchaseContext({ ...purchaseContext, comparisonMonth: month });
-      setPurchaseInput(input);
-      setPurchaseKey((current) => current + 1);
-      return;
-    }
+    if (!profile) return;
     const inputWorkTime = input.workTime ?? { mode: "unselected" as const };
     if (inputWorkTime.mode !== "calendar") {
       setPurchaseInput(input);
     } else {
-      const anchor = localMonthAnchor(month, profile.timeZone);
-      const next = anchor ? calculateIncome(profile, anchor) : null;
-      setPurchaseInput(next?.workTimeInput ? {
+      const next = calculateIncomeForMonth(profile, month);
+      setPurchaseInput(next.workTimeInput ? {
         ...input,
         workHours: "",
         workTime: next.workTimeInput,
         evidence: { ...input.evidence, workHours: "estimated" },
       } : input);
-      if (!next?.workTimeInput) setNotice("这个月份的作息暂时无法可靠计算，已保留当前试算内容。");
+      if (!next.workTimeInput) setNotice("这个月份的作息暂时无法可靠计算，已保留当前试算内容。");
     }
     setPurchaseKey((current) => current + 1);
   };
@@ -1144,16 +1047,15 @@ export function IncomeApp() {
         </nav>
       </header> : null}
 
-      {view === "purchase" && (profile || purchaseContext) ? (
+      {view === "purchase" && profile ? (
         <PurchaseWorkbench
           key={purchaseKey}
           initialInput={purchaseInput}
-          comparisonMonth={purchaseContext?.comparisonMonth ?? calculation?.comparisonMonth ?? undefined}
-          timeZone={purchaseContext?.timeZone ?? profile?.timeZone}
-          onBack={() => setView(profile ? "dashboard" : "favorites")}
+          comparisonMonth={calculation?.comparisonMonth ?? undefined}
+          timeZone={profile.timeZone}
+          onBack={() => setView("dashboard")}
           onFavorite={saveFavorite}
           onAdoptMonth={adoptMonth}
-          fromSavedProfile={Boolean(profile)}
         />
       ) : (
         <main className="app-shell income-main">

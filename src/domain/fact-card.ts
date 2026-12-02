@@ -8,8 +8,7 @@ import {
   type ExactValue,
   type EvidenceStatus,
 } from "./calculation";
-import { calculateIncome, validateProfile, type IncomeProfile } from "./income";
-import { PURCHASE_RULESET_VERSION } from "./purchase-snapshot";
+import { calculateIncome, PURCHASE_RULESET_VERSION, validateProfile, type IncomeProfile } from "./income";
 import type { Persona } from "./personas";
 
 export const FACT_CARD_FORMAT = "zhiguan-purchase-fact-card@1" as const;

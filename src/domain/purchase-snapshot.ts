@@ -10,17 +10,15 @@ import {
   type ResultId,
   type WorkTimeInput,
 } from "./calculation";
+import { isPurchaseDecisionCode, type PurchaseDecisionCode } from "./purchase-decision";
 import {
-  calculateIncome,
-  MAX_INCOME_EXCEPTIONS,
-  MAX_INCOME_PERIODS,
+  calculateIncomeForMonth,
+  PURCHASE_RULESET_VERSION,
   validateWorkTimeBasis,
 } from "./income";
+import { isValidTimeZone } from "./work-schedule";
 
 export const PURCHASE_SNAPSHOT_FORMAT = "zhiguan-purchase-decision@2" as const;
-export const PURCHASE_RULESET_VERSION = "zhiguan-income-calendar@1" as const;
-
-export type PurchaseDecisionCode = "buy" | "wait" | "adjust-conditions" | "do-not-buy" | "undecided";
 
 export interface PurchaseDecision {
   readonly code: PurchaseDecisionCode | "";
@@ -126,20 +124,17 @@ export function serializePurchaseSnapshot(snapshot: PurchaseSnapshotV2): string 
 export function isPurchaseSnapshotV2(value: unknown): value is PurchaseSnapshotV2 {
   if (!hasExactKeys(value, ["format", "exported_at", "comparison_month", "time_zone", "ruleset_version", "currency", "period", "inputs", "results", "decision"])) return false;
   if (value.format !== PURCHASE_SNAPSHOT_FORMAT || value.currency !== CURRENCY || value.period !== PERIOD) return false;
-  if (value.ruleset_version !== PURCHASE_RULESET_VERSION || !isIsoDate(value.exported_at) || !isMonth(value.comparison_month) || !isTimeZone(value.time_zone)) return false;
+  if (value.ruleset_version !== PURCHASE_RULESET_VERSION || !isIsoDate(value.exported_at) || !isMonth(value.comparison_month) || !isValidTimeZone(value.time_zone)) return false;
   if (!hasExactKeys(value.inputs, ["income", "work_hours", "work_time_basis", "fixed_expenses", "purchase_amount", "tax_basis", "fixed_cost_coverage", "purchase_included", "value_expectation", "evidence"])) return false;
   if (!hasExactKeys(value.inputs.evidence, ["income", "workHours", "fixedExpenses", "purchaseAmount"])) return false;
   if (!isWorkTimeBasis(value.inputs.work_time_basis, value.comparison_month, value.time_zone)) return false;
   if (!isString(value.inputs.income) || !isString(value.inputs.work_hours) || !isString(value.inputs.fixed_expenses) || !isString(value.inputs.purchase_amount) || !isString(value.inputs.value_expectation)) return false;
   if (!isNullableEnum(value.inputs.tax_basis, ["before-tax", "after-tax"]) || !isNullableEnum(value.inputs.fixed_cost_coverage, ["complete", "partial", "unknown"]) || !isNullableEnum(value.inputs.purchase_included, ["included", "excluded"])) return false;
   if (!isEvidence(value.inputs.evidence.income) || !isEvidence(value.inputs.evidence.workHours) || !isEvidence(value.inputs.evidence.fixedExpenses) || !isEvidence(value.inputs.evidence.purchaseAmount)) return false;
-  if (!Array.isArray(value.results) || value.results.length !== 5 || !value.results.every(isResult)) return false;
-  const resultIds = new Set<unknown>(value.results.map((result) => isRecord(result) ? result.id : null));
-  if (resultIds.size !== 5 || !["income-rate", "work-time-equivalent", "available-margin", "purchase-after-margin", "purchase-impact"].every((id) => resultIds.has(id))) return false;
+  if (!Array.isArray(value.results) || value.results.length !== 5) return false;
   if (!hasExactKeys(value.decision, ["code", "rationale", "review_condition"])) return false;
-  if (!(isNullableEnum(value.decision.code, ["buy", "wait", "adjust-conditions", "do-not-buy", "undecided"])
-    && isNullableString(value.decision.rationale)
-    && isNullableString(value.decision.review_condition))) return false;
+  if (value.decision.code !== null && !isPurchaseDecisionCode(value.decision.code)) return false;
+  if (!isNullableString(value.decision.rationale) || !isNullableString(value.decision.review_condition)) return false;
   const snapshot = value as unknown as PurchaseSnapshotV2;
   if (snapshot.inputs.work_time_basis.mode === "calendar" && !isCalendarWorkSecondsConsistent(snapshot)) return false;
   return isDerivedSnapshotConsistent(snapshot);
@@ -161,7 +156,7 @@ function snapshotResults(output: CalculationOutput): PurchaseSnapshotV2["results
   }));
 }
 
-function decisionInputFromSnapshot(snapshot: PurchaseSnapshotV2): DecisionInput {
+export function decisionInputFromSnapshot(snapshot: PurchaseSnapshotV2): DecisionInput & { readonly workTime: WorkTimeInput } {
   const { inputs } = snapshot;
   const basis = inputs.work_time_basis;
   let workTime: WorkTimeInput;
@@ -213,16 +208,14 @@ function isDerivedSnapshotConsistent(snapshot: PurchaseSnapshotV2): boolean {
   return snapshot.inputs.work_hours === output.workTime.workHours
     && snapshot.inputs.evidence.workHours === output.workTime.evidence
     && sameValue(snapshot.inputs.work_time_basis, output.workTime.basis)
-    && snapshot.results.every((result) => {
-      const expected = expectedResults.find((item) => item.id === result.id);
-      return expected !== undefined && sameValue(result, expected);
-    });
+    && expectedResults.every((expected) =>
+      snapshot.results.some((result) => isRecord(result) && result.id === expected.id && sameValue(expected, result)));
 }
 
 function isCalendarWorkSecondsConsistent(snapshot: PurchaseSnapshotV2): boolean {
   const basis = snapshot.inputs.work_time_basis;
   if (basis.mode !== "calendar") return true;
-  const calculation = calculateIncome({
+  const calculation = calculateIncomeForMonth({
     income: "1",
     timeZone: basis.time_zone,
     workDays: basis.work_days,
@@ -230,7 +223,7 @@ function isCalendarWorkSecondsConsistent(snapshot: PurchaseSnapshotV2): boolean 
     exceptions: basis.exceptions,
     updatedAt: snapshot.exported_at,
     scheduleSource: basis.schedule_source,
-  }, new Date(`${basis.comparison_month}-15T12:00:00.000Z`));
+  }, snapshot.comparison_month);
   if (calculation.comparisonMonth !== basis.comparison_month) return false;
   return calculation.status === "available"
     ? calculation.totalWorkSeconds === basis.total_work_seconds
@@ -253,7 +246,7 @@ function sameValue(left: unknown, right: unknown): boolean {
 
 function assertContext(context: PurchaseSnapshotContext, now: Date): void {
   if (!isMonth(context.comparisonMonth)) throw new RangeError("invalid-comparison-month");
-  if (!isTimeZone(context.timeZone)) throw new RangeError("invalid-time-zone");
+  if (!isValidTimeZone(context.timeZone)) throw new RangeError("invalid-time-zone");
   if (!Number.isFinite(now.getTime())) throw new RangeError("invalid-export-time");
 }
 
@@ -293,16 +286,6 @@ function isIsoDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString() === value;
 }
 
-function isTimeZone(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0) return false;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function isWorkTimeBasis(value: unknown, comparisonMonth: string, timeZone: string): value is PurchaseSnapshotV2["inputs"]["work_time_basis"] {
   if (!isRecord(value) || !["unselected", "five-day", "six-day", "custom", "monthly", "calendar"].includes(String(value.mode))) return false;
   const commonKeys = ["mode", "days_per_week", "hours_per_day", "conversion"];
@@ -311,18 +294,14 @@ function isWorkTimeBasis(value: unknown, comparisonMonth: string, timeZone: stri
     return value.days_per_week === null && value.hours_per_day === null && value.conversion === null
       && value.comparison_month === comparisonMonth && value.time_zone === timeZone
       && isNonNegativeIntegerString(value.total_work_seconds) && BigInt(value.total_work_seconds) <= 32n * 24n * 60n * 60n
-      && Array.isArray(value.work_days) && value.work_days.length <= 7 && value.work_days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)
-      && new Set(value.work_days).size === value.work_days.length
-      && Array.isArray(value.periods) && value.periods.length <= MAX_INCOME_PERIODS && value.periods.every(isPeriod)
-      && isExceptions(value.exceptions)
-      && (value.schedule_source === "default" || value.schedule_source === "user-confirmed")
       && validateWorkTimeBasis({
         timeZone: value.time_zone,
         workDays: value.work_days,
         periods: value.periods,
         exceptions: value.exceptions,
         scheduleSource: value.schedule_source,
-      });
+      })
+      && Array.isArray(value.periods) && value.periods.every((period) => hasExactKeys(period, ["start", "end", "endDayOffset"]));
   }
 
   if (!hasExactKeys(value, commonKeys) || value.days_per_week !== null && !isString(value.days_per_week) || value.hours_per_day !== null && !isString(value.hours_per_day)) return false;
@@ -343,69 +322,6 @@ function isEstimateConversion(value: unknown): boolean {
     && value.assumptions.every((item, index) => item === WORK_TIME_ESTIMATE_RULE.assumptions[index]);
 }
 
-function isPeriod(value: unknown): boolean {
-  return hasExactKeys(value, ["start", "end", "endDayOffset"])
-    && isTimeOfDay(value.start) && isTimeOfDay(value.end)
-    && (value.endDayOffset === 0 || value.endDayOffset === 1);
-}
-
-function isTimeOfDay(value: unknown): value is string {
-  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/u.test(value);
-}
-
-function isExceptions(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  const dates = Object.keys(value);
-  return dates.length <= MAX_INCOME_EXCEPTIONS
-    && dates.every((date) => isCalendarDate(date) && (value[date] === "work" || value[date] === "rest"));
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
-  const day = Number(value.slice(-2));
-  const year = Number(value.slice(0, 4));
-  const monthNumber = Number(value.slice(5, 7));
-  if (year < 1 || monthNumber < 1 || monthNumber > 12) return false;
-  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][monthNumber - 1];
-  return day >= 1 && day <= (daysInMonth ?? 0);
-}
-
 function isNonNegativeIntegerString(value: unknown): value is string {
   return typeof value === "string" && value.length <= 12 && /^(?:0|[1-9]\d*)$/u.test(value);
-}
-
-function isResult(value: unknown): value is PurchaseSnapshotV2["results"][number] {
-  if (!hasExactKeys(value, ["id", "label", "availability", "evidence_status", "exact", "display", "unit", "formula", "dependencies", "reasons", "source"])) return false;
-  if (!isNullableEnum(value.id, ["income-rate", "work-time-equivalent", "available-margin", "purchase-after-margin", "purchase-impact"]) || value.id === null) return false;
-  if (!isString(value.label) || value.availability !== "available" && value.availability !== "insufficient-data") return false;
-  if (value.evidence_status !== "user-confirmed" && value.evidence_status !== "estimated" && value.evidence_status !== "forecast" && value.evidence_status !== "insufficient-data") return false;
-  if (!(value.exact === null || isExact(value.exact)) || !isNullableString(value.display)) return false;
-  const valueAvailable = value.availability === "available";
-  return (valueAvailable === (value.exact !== null)) && (valueAvailable === (value.display !== null))
-    && (valueAvailable === (value.evidence_status !== "insufficient-data"))
-    && isString(value.unit) && isString(value.formula) && Array.isArray(value.dependencies) && value.dependencies.length <= 6 && value.dependencies.every(isString)
-    && Array.isArray(value.reasons) && value.reasons.length <= 11 && value.reasons.every(isKnownReason)
-    && (valueAvailable || value.reasons.length > 0)
-    && new Set(value.reasons).size === value.reasons.length && value.source === "ruleset-derived";
-}
-
-function isExact(value: unknown): value is ExactValue {
-  if (!hasExactKeys(value, ["numerator", "denominator", "decimal"])) return false;
-  if (!isString(value.numerator) || value.numerator.length > 48 || !/^(?:0|-?[1-9]\d*)$/u.test(value.numerator)) return false;
-  if (!isString(value.denominator) || value.denominator.length > 48 || !/^[1-9]\d*$/u.test(value.denominator)) return false;
-  if (!isString(value.decimal) || !/^-?\d+\.\d{2}$/u.test(value.decimal)) return false;
-  const numerator = BigInt(value.numerator);
-  const denominator = BigInt(value.denominator);
-  const sign = numerator < 0n ? "-" : "";
-  const absolute = numerator < 0n ? -numerator : numerator;
-  const scaled = absolute * 100n;
-  let rounded = scaled / denominator;
-  if ((scaled % denominator) * 2n >= denominator) rounded += 1n;
-  const expected = `${sign}${rounded / 100n}.${(rounded % 100n).toString().padStart(2, "0")}`;
-  return value.decimal === expected;
-}
-
-function isKnownReason(value: unknown): boolean {
-  return ["missing-input", "invalid-input", "number-too-large", "zero-not-allowed", "out-of-range", "number-too-small", "evidence-required", "tax-basis-required", "before-tax-margin-unavailable", "fixed-cost-coverage-required", "purchase-period-required"].includes(String(value));
 }

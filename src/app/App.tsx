@@ -29,10 +29,11 @@ import {
   type WorkTimeBasis,
   type WorkTimeInput,
 } from "../domain/calculation";
+import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
 import {
   createPurchaseSnapshot,
   serializePurchaseSnapshot,
-  type PurchaseDecisionCode,
+  type PurchaseDecision,
   type PurchaseSnapshotV2,
 } from "../domain/purchase-snapshot";
 
@@ -170,21 +171,7 @@ export function updateEvidencePreservingAssistEstimates(
   };
 }
 
-export interface DecisionForm {
-  readonly code: PurchaseDecisionCode | "";
-  readonly rationale: string;
-  readonly reviewCondition: string;
-}
-
-export const DECISION_OPTIONS: readonly { readonly code: PurchaseDecisionCode; readonly label: string }[] = [
-  { code: "buy", label: "现在买" },
-  { code: "wait", label: "再等等" },
-  { code: "adjust-conditions", label: "换个条件再看" },
-  { code: "do-not-buy", label: "这次不买" },
-  { code: "undecided", label: "还没想好" },
-];
-
-export function createExportJson(input: DecisionInput, output: CalculationOutput, decision: DecisionForm): string {
+export function createExportJson(input: DecisionInput, output: CalculationOutput, decision: PurchaseDecision): string {
   const payload = {
     format: "zhiguan-purchase-decision@1",
     exported_at: new Date().toISOString(),
@@ -498,7 +485,7 @@ export function App({
   const [selectedMonth] = useState(() => comparisonMonth ?? initialCalendar?.comparisonMonth ?? monthInTimeZone(new Date(), selectedTimeZone));
   const [input, setInput] = useState<DecisionInput>(() => initialInput ?? EMPTY_INPUT);
   const [submittedInput, setSubmittedInput] = useState<DecisionInput | null>(null);
-  const [decision, setDecision] = useState<DecisionForm>({ code: "", rationale: "", reviewCondition: "" });
+  const [decision, setDecision] = useState<PurchaseDecision>({ code: "", rationale: "", reviewCondition: "" });
   const [assistEstimatedValues, setAssistEstimatedValues] = useState<AssistEstimateMap>(() => assistEstimatesFromInput(initialInput ?? EMPTY_INPUT));
   const [manualMode, setManualMode] = useState(true);
   const [marginRequested, setMarginRequested] = useState(false);

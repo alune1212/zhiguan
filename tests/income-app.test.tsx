@@ -95,6 +95,19 @@ describe("IncomeApp favorites and reload guards", () => {
     });
   });
 
+  it("用当前税后收入重算缺少税基的收藏，并要求重新选择不完整的自定义工时", () => {
+    const snapshot = favoriteSnapshot({
+      ...favoriteInput,
+      taxBasis: "",
+      workTime: { mode: "custom", daysPerWeek: "", hoursPerDay: "8" },
+    });
+    expect(favoriteRecalculationInput(snapshot, { ...defaultProfile(), income: "9000" }, null)).toMatchObject({
+      taxBasis: "after-tax",
+      workTime: { mode: "unselected" },
+      evidence: { workHours: "" },
+    });
+  });
+
   it("keeps estimated favorite inputs estimated when the purchase page is reopened", () => {
     const snapshot = favoriteSnapshot({
       ...favoriteInput,
