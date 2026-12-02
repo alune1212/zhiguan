@@ -1,3 +1,6 @@
+import { isRecord } from "./json-values";
+import { CATEGORY_MAX } from "./categories";
+
 export const LEANING_CODES = ["lean-buy", "lean-wait", "lean-skip", "lean-adjust", "unclear"] as const;
 export type LeaningCode = (typeof LEANING_CODES)[number];
 
@@ -12,8 +15,13 @@ export const LEANING_WORDING: Readonly<Record<LeaningCode, string>> = {
 const CHANGE_TAILS = ["就买", "就等", "就先不买", "就换条件"] as const;
 export const MAX_MODEL_ITEMS = 8;
 export const MAX_MODEL_TEXT = 400;
-const MAX_ITEMS = MAX_MODEL_ITEMS;
-const MAX_TEXT = MAX_MODEL_TEXT;
+
+export interface PurchaseFields {
+  readonly item: string | null;
+  readonly price: string | null;
+  readonly category: string | null;
+  readonly priceApproximate: boolean;
+}
 
 export interface PersonaModelOutput {
   readonly personaId: string;
@@ -37,6 +45,16 @@ export function isChangeCondition(text: string): boolean {
   return text.includes("如果") && CHANGE_TAILS.some((tail) => text.includes(tail));
 }
 
+export function parsePurchaseFields(value: unknown): PurchaseFields | null {
+  if (!isRecord(value)) return null;
+  return {
+    item: optionalText(value.item, 80),
+    price: optionalText(value.price, 32),
+    category: optionalText(value.category, CATEGORY_MAX),
+    priceApproximate: value.priceApproximate === true,
+  };
+}
+
 export function parsePersonaOutput(
   value: unknown,
   expectedPersonaId: string,
@@ -49,7 +67,7 @@ export function parsePersonaOutput(
   const pushback = value.pushback;
   const empty = pushback === undefined || pushback === null || (typeof pushback === "string" && pushback.trim().length === 0);
   if (empty) return stance === "pushback" ? null : { personaId: expectedPersonaId, points, pushback: null };
-  if (stance === "ordinary" || typeof pushback !== "string" || [...pushback].length > MAX_TEXT) return null;
+  if (stance === "ordinary" || typeof pushback !== "string" || [...pushback].length > MAX_MODEL_TEXT) return null;
   return { personaId: expectedPersonaId, points, pushback: pushback.trim() };
 }
 
@@ -63,20 +81,23 @@ export function parseSynthesisOutput(value: unknown): SynthesisModelOutput | nul
   return { leaning: value.leaning, reasons, risks, changeConditions, disagreements };
 }
 
+function optionalText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || [...trimmed].length > max) return null;
+  return trimmed;
+}
+
 function isLeaningCode(value: unknown): value is LeaningCode {
   return typeof value === "string" && (LEANING_CODES as readonly string[]).includes(value);
 }
 
 function stringList(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_ITEMS) return null;
+  if (!Array.isArray(value) || value.length > MAX_MODEL_ITEMS) return null;
   const items: string[] = [];
   for (const item of value) {
-    if (typeof item !== "string" || item.trim().length === 0 || [...item].length > MAX_TEXT) return null;
+    if (typeof item !== "string" || item.trim().length === 0 || [...item].length > MAX_MODEL_TEXT) return null;
     items.push(item.trim());
   }
   return items;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

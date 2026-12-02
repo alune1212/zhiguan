@@ -10,8 +10,9 @@
   "trustedDependencies": [],
   "scripts": {
     "postinstall": "bun run check:dependencies",
-    "check": "bun run check:dependencies && bun run typecheck && bun run test && bun run build",
+    "check": "bun run check:dependencies && bun run check:architecture && bun run typecheck && bun run test && bun run build",
     "check:dependencies": "bun scripts/check-dependencies.mjs",
+    "check:architecture": "tsc --noEmit -p tsconfig.core.json && bun scripts/check-architecture.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "dev": "vite --host 127.0.0.1 --port 4173",

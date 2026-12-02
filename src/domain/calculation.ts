@@ -1,4 +1,5 @@
-import type { IncomePeriod, IncomeProfileScheduleSource } from "./income";
+import { isRecord } from "./json-values";
+import { isValidTimeZone, periodMinutes, type IncomePeriod, type IncomeProfileScheduleSource, type WorkSchedule } from "./work-schedule";
 
 /**
  * The small calculation kernel used by the page.  Inputs stay as strings at
@@ -30,15 +31,10 @@ export type NumericField = (typeof NUMERIC_FIELDS)[number];
 export type TaxBasis = "before-tax" | "after-tax";
 export type EvidenceStatus = "user-confirmed" | "estimated";
 export type WorkTimeMode = "unselected" | "five-day" | "six-day" | "custom" | "monthly" | "calendar";
-export interface CalendarWorkTimeInput {
+export interface CalendarWorkTimeInput extends WorkSchedule {
   readonly mode: "calendar";
   readonly comparisonMonth: string;
-  readonly timeZone: string;
   readonly totalWorkSeconds: string;
-  readonly workDays: readonly number[];
-  readonly periods: readonly IncomePeriod[];
-  readonly exceptions: Readonly<Record<string, "work" | "rest">>;
-  readonly scheduleSource: IncomeProfileScheduleSource;
 }
 export type WorkTimeInput =
   | { readonly mode: "unselected" }
@@ -285,8 +281,6 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
   const periods = raw.periods;
   const exceptions = raw.exceptions;
   const scheduleSource = raw.scheduleSource;
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    value !== null && typeof value === "object" && !Array.isArray(value);
   const validPeriods = Array.isArray(periods) && periods.every((period) => isRecord(period)
     && typeof period.start === "string" && typeof period.end === "string"
     && (period.endDayOffset === 0 || period.endDayOffset === 1));
@@ -306,14 +300,7 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
   };
   let reason: InputErrorCode | undefined;
   if (typeof comparisonMonth !== "string" || !/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(comparisonMonth)) reason = "invalid-input";
-  if (!reason) {
-    try {
-      if (typeof timeZone !== "string") throw new RangeError("invalid-time-zone");
-      new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date(0));
-    } catch {
-      reason = "invalid-input";
-    }
-  }
+  if (!reason && !isValidTimeZone(timeZone)) reason = "invalid-input";
   if (!reason && (typeof totalWorkSeconds !== "string" || !/^(?:0|[1-9]\d*)$/u.test(totalWorkSeconds))) reason = "invalid-input";
   if (!reason) {
     const seconds = BigInt(totalWorkSeconds as string);
@@ -324,9 +311,7 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
     || workDays.some((day) => !Number.isInteger(day) || (day as number) < 1 || (day as number) > 7)
     || new Set(workDays).size !== workDays.length)) reason = "invalid-input";
   if (!reason && !validPeriods) reason = "invalid-input";
-  if (!reason && (periods as CalendarWorkTimeInput["periods"]).some((period) => !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.start)
-    || !/^([01]\d|2[0-3]):[0-5]\d$/u.test(period.end)
-    || (period.endDayOffset !== 0 && period.endDayOffset !== 1))) reason = "invalid-input";
+  if (!reason && (periods as readonly IncomePeriod[]).some((period) => !periodMinutes(period))) reason = "invalid-input";
   if (!reason && (!isRecord(exceptions) || Object.values(exceptions).some((value) => value !== "work" && value !== "rest"))) reason = "invalid-input";
   if (!reason && scheduleSource !== "default" && scheduleSource !== "user-confirmed") reason = "invalid-input";
 

@@ -1,20 +1,22 @@
+import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
+import { CATEGORY_MAX, REASON_MAX } from "./categories";
 import { isFactCard, type FactCard } from "./fact-card";
 import { leaningWording, MAX_MODEL_ITEMS, MAX_MODEL_TEXT } from "./model-output";
-import { isPersona, type Persona } from "./personas";
-import type { PurchaseDecisionCode } from "./purchase-snapshot";
+import { isPersona, PERSONA_MAX_ENABLED, PERSONA_MAX_TOTAL, type Persona } from "./personas";
+import { isPurchaseDecisionCode, type PurchaseDecisionCode } from "./purchase-decision";
+import { DISCUSSIONS_LOCK, checkStorageBaseline, isRevision, withStorageLock, type StorageBaseline } from "./local-storage";
 import { storageBytes } from "./storage-bytes";
 
 export const DISCUSSIONS_FORMAT = "zhiguan-discussions@1" as const;
 export const DISCUSSIONS_STORAGE_KEY = "zhiguan.discussions@1";
 
-const LOCK_NAME = "zhiguan-discussions";
 /** 浏览器按 UTF-16 码元×2 计入 localStorage 配额；4_000_000 字节等于改成 UTF-8 之前的 200 万码元。 */
-const MAX_STORAGE_BYTES = 4_000_000;
+export const MAX_DISCUSSIONS_CODE_UNITS = 2_000_000;
+const MAX_STORAGE_BYTES = MAX_DISCUSSIONS_CODE_UNITS * 2;
 const MAX_RECORDS = 100;
 const MAX_SPEECH_SENTENCES = (MAX_MODEL_ITEMS + 1) * MAX_MODEL_TEXT;
 const MAX_SYNTHESIS_SENTENCES = MAX_MODEL_ITEMS * MAX_MODEL_TEXT;
-const MAX_RATIONALE = 2000;
-const DECISION_CODES = ["buy", "wait", "adjust-conditions", "do-not-buy", "undecided"] as const;
+export const MAX_RATIONALE = 2000;
 
 export interface StoredSentence {
   readonly text: string;
@@ -130,16 +132,24 @@ export function withUpdatedDecision(record: DiscussionRecord, decision: Discussi
 
 export async function upsertDiscussion(record: DiscussionRecord, expectedRevision: string | null): Promise<DiscussionsWriteResult> {
   if (!isRecordValue(record)) return { status: "invalid", reason: "invalid-document" };
-  return withLock(async () => commitUpsert(record, expectedRevision));
+  return withCurrentDiscussions(expectedRevision, (document) => {
+    const records = [...(document?.records ?? [])];
+    const index = records.findIndex((item) => item.id === record.id);
+    if (index >= 0) records[index] = record;
+    else if (records.length >= MAX_RECORDS) return { status: "unavailable", reason: "too-many" };
+    else records.push(record);
+    return writeDocument({ personas: [...record.personas], records });
+  });
 }
 
 export async function deleteDiscussion(id: string, expectedRevision: string | null): Promise<DiscussionsWriteResult> {
-  return withLock(async () => {
-    const current = readInsideLock();
+  return withStorageLock(DISCUSSIONS_LOCK, () => {
+    const current = readDiscussions();
     if (current.status === "unavailable") return { status: "unavailable", reason: current.reason };
     if (current.status === "invalid") return { status: "invalid", reason: current.reason };
     if (current.status === "empty") return { status: "not-found" };
-    if (current.document.revision !== expectedRevision) return { status: "conflict", currentRevision: current.document.revision };
+    const failure = checkStorageBaseline(current, expectedRevision);
+    if (failure) return failure;
     const records = current.document.records.filter((record) => record.id !== id);
     if (records.length === current.document.records.length) return { status: "not-found" };
     return writeDocument({ personas: [...current.document.personas], records });
@@ -147,55 +157,11 @@ export async function deleteDiscussion(id: string, expectedRevision: string | nu
 }
 
 export async function clearDiscussions(expectedRevision: string | null): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
-  return withLock(async () => {
-    const current = readInsideLock();
-    if (current.status === "unavailable") return { status: "unavailable", reason: current.reason };
-    if (current.status === "invalid") return { status: "invalid", reason: current.reason };
-    const revision = current.status === "ready" ? current.document.revision : null;
-    if (revision !== expectedRevision) return { status: "conflict", currentRevision: revision };
-    try {
-      globalThis.localStorage.removeItem(DISCUSSIONS_STORAGE_KEY);
-      return { status: "cleared" };
-    } catch {
-      return { status: "unavailable", reason: "write-failed" };
-    }
-  });
+  return withCurrentDiscussions(expectedRevision, removeDocument);
 }
 
 export async function clearInvalidDiscussions(expectedRaw: string): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
-  return withLock(async () => {
-    const current = readInsideLock();
-    if (current.status === "unavailable") return { status: "unavailable", reason: current.reason };
-    if (current.status !== "invalid" || current.raw !== expectedRaw) {
-      return { status: "conflict", currentRevision: current.status === "ready" ? current.document.revision : null };
-    }
-    try {
-      globalThis.localStorage.removeItem(DISCUSSIONS_STORAGE_KEY);
-      return { status: "cleared" };
-    } catch {
-      return { status: "unavailable", reason: "write-failed" };
-    }
-  });
-}
-
-export async function replaceDiscussions(document: DiscussionsDocument | null, expectedRevision: string | null): Promise<DiscussionsWriteResult | { readonly status: "cleared" }> {
-  if (document !== null && !isDiscussionsDocument(document)) return { status: "invalid", reason: "invalid-document" };
-  return withLock(async () => {
-    const current = readInsideLock();
-    if (current.status === "unavailable") return { status: "unavailable", reason: current.reason };
-    if (current.status === "invalid") return { status: "invalid", reason: current.reason };
-    const revision = current.status === "ready" ? current.document.revision : null;
-    if (revision !== expectedRevision) return { status: "conflict", currentRevision: revision };
-    if (document === null) {
-      try {
-        globalThis.localStorage.removeItem(DISCUSSIONS_STORAGE_KEY);
-        return { status: "cleared" };
-      } catch {
-        return { status: "unavailable", reason: "write-failed" };
-      }
-    }
-    return writeDocument({ personas: [...document.personas], records: [...document.records] });
-  });
+  return withCurrentDiscussions({ damagedRaw: expectedRaw }, removeDocument);
 }
 
 function parseStored(raw: string): DiscussionsReadResult {
@@ -212,56 +178,49 @@ function parseStored(raw: string): DiscussionsReadResult {
   return isDiscussionsDocument(value) ? { status: "ready", document: value, raw } : { status: "invalid", raw, reason: "malformed" };
 }
 
-function readInsideLock(): DiscussionsReadResult {
-  try {
-    const raw = globalThis.localStorage.getItem(DISCUSSIONS_STORAGE_KEY);
-    return raw === null ? { status: "empty" } : parseStored(raw);
-  } catch {
-    return { status: "unavailable", reason: "storage-unavailable" };
-  }
+function withCurrentDiscussions<const T extends { readonly status: string }>(
+  expected: StorageBaseline,
+  update: (document: DiscussionsDocument | null) => T,
+) {
+  return withStorageLock(DISCUSSIONS_LOCK, () => {
+    const current = readDiscussions();
+    return checkStorageBaseline(current, expected) ?? update(current.status === "ready" ? current.document : null);
+  });
 }
 
-function commitUpsert(record: DiscussionRecord, expectedRevision: string | null): DiscussionsWriteResult {
-  const current = readInsideLock();
-  if (current.status === "unavailable") return { status: "unavailable", reason: current.reason };
-  if (current.status === "invalid") return { status: "invalid", reason: current.reason };
-  const revision = current.status === "ready" ? current.document.revision : null;
-  if (revision !== expectedRevision) return { status: "conflict", currentRevision: revision };
-  const existing = current.status === "ready" ? current.document : null;
-  const records = existing ? [...existing.records] : [];
-  const index = records.findIndex((item) => item.id === record.id);
-  if (index >= 0) records[index] = record;
-  else if (records.length >= MAX_RECORDS) return { status: "unavailable", reason: "too-many" };
-  else records.push(record);
-  return writeDocument({ personas: [...record.personas], records });
+function removeDocument() {
+  globalThis.localStorage.removeItem(DISCUSSIONS_STORAGE_KEY);
+  return { status: "cleared" } as const;
 }
 
-function writeDocument(content: { personas: readonly Persona[]; records: readonly DiscussionRecord[] }): DiscussionsWriteResult {
+export function prepareDiscussions(content: Pick<DiscussionsDocument, "personas" | "records">) {
+  const document: DiscussionsDocument = {
+    format: DISCUSSIONS_FORMAT,
+    revision: globalThis.crypto.randomUUID(),
+    personas: content.personas,
+    records: content.records,
+  };
+  if (!isDiscussionsDocument(document)) return { status: "invalid", reason: "invalid-document" } as const;
+  const raw = `${JSON.stringify(document)}\n`;
+  const bytes = storageBytes(raw);
+  if (bytes > MAX_STORAGE_BYTES) return storageFull(document.records.length, bytes);
+  return { status: "prepared", document, raw } as const;
+}
+
+function writeDocument(content: Pick<DiscussionsDocument, "personas" | "records">): DiscussionsWriteResult {
+  const prepared = prepareDiscussions(content);
+  if (prepared.status !== "prepared") return prepared;
   try {
-    const document: DiscussionsDocument = {
-      format: DISCUSSIONS_FORMAT,
-      revision: globalThis.crypto.randomUUID(),
-      personas: content.personas,
-      records: content.records,
-    };
-    if (!isDiscussionsDocument(document)) return { status: "invalid", reason: "invalid-document" };
-    const raw = `${JSON.stringify(document)}\n`;
-    const bytes = storageBytes(raw);
-    if (bytes > MAX_STORAGE_BYTES) return storageFull(document.records.length, bytes);
-    try {
-      globalThis.localStorage.setItem(DISCUSSIONS_STORAGE_KEY, raw);
-    } catch (error) {
-      if (isQuotaExceeded(error)) return storageFull(document.records.length, bytes);
-      return { status: "unavailable", reason: "write-failed" };
-    }
-    return { status: "saved", document, raw };
-  } catch {
+    globalThis.localStorage.setItem(DISCUSSIONS_STORAGE_KEY, prepared.raw);
+  } catch (error) {
+    if (isQuotaExceeded(error)) return storageFull(prepared.document.records.length, storageBytes(prepared.raw));
     return { status: "unavailable", reason: "write-failed" };
   }
+  return { ...prepared, status: "saved" };
 }
 
-function storageFull(records: number, bytes: number): DiscussionsWriteResult {
-  return { status: "unavailable", reason: "storage-full", records, bytes };
+function storageFull(records: number, bytes: number) {
+  return { status: "unavailable", reason: "storage-full", records, bytes } as const;
 }
 
 function isQuotaExceeded(error: unknown): boolean {
@@ -271,35 +230,19 @@ function isQuotaExceeded(error: unknown): boolean {
   return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" || code === 22 || code === 1014;
 }
 
-async function withLock<T extends DiscussionsWriteResult | { readonly status: "cleared" }>(operation: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  if (!locks) return { status: "unavailable", reason: "locks-unavailable" } as T;
-  try {
-    return await locks.request(LOCK_NAME, { mode: "exclusive" }, async () => {
-      try {
-        return await operation();
-      } catch {
-        return { status: "unavailable", reason: "write-failed" } as T;
-      }
-    });
-  } catch {
-    return { status: "unavailable", reason: "locks-unavailable" } as T;
-  }
-}
-
 function isRecordValue(value: unknown): value is DiscussionRecord {
   if (!hasExactKeys(value, ["id", "completedAt", "updatedAt", "factCard", "category", "reason", "personas", "round1", "round2", "decision"])) return false;
-  if (!isRevision(value.id) || !isIsoDate(value.completedAt) || !isIsoDate(value.updatedAt)) return false;
+  if (!isRevision(value.id) || !isIsoTimestamp(value.completedAt) || !isIsoTimestamp(value.updatedAt)) return false;
   if (!isFactCard(value.factCard) || typeof value.category !== "string" || typeof value.reason !== "string") return false;
-  if ([...value.category].length > 40 || [...value.reason].length > 500) return false;
-  if (!Array.isArray(value.personas) || value.personas.length > 5 || !value.personas.every(isPersona)) return false;
+  if ([...value.category].length > CATEGORY_MAX || [...value.reason].length > REASON_MAX) return false;
+  if (!Array.isArray(value.personas) || value.personas.length > PERSONA_MAX_TOTAL || !value.personas.every(isPersona)) return false;
   if (!isRound(value.round1) || !(value.round2 === null || isRound(value.round2))) return false;
   return value.decision === null || isDecision(value.decision);
 }
 
 function isRound(value: unknown): value is DiscussionRound {
   if (!hasExactKeys(value, ["speeches", "synthesis"])) return false;
-  if (!Array.isArray(value.speeches) || value.speeches.length > 5 || !value.speeches.every(isSpeech)) return false;
+  if (!Array.isArray(value.speeches) || value.speeches.length > PERSONA_MAX_ENABLED || !value.speeches.every(isSpeech)) return false;
   return value.synthesis === null || isSynthesis(value.synthesis);
 }
 
@@ -329,24 +272,6 @@ function isSentence(value: unknown): value is StoredSentence {
 
 function isDecision(value: unknown): value is DiscussionDecision {
   return hasExactKeys(value, ["code", "rationale"])
-    && typeof value.code === "string" && (DECISION_CODES as readonly string[]).includes(value.code)
+    && isPurchaseDecisionCode(value.code)
     && typeof value.rationale === "string" && [...value.rationale].length <= MAX_RATIONALE;
-}
-
-function isRevision(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 128;
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }

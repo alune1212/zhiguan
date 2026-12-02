@@ -1,5 +1,7 @@
 # income-dashboard Specification
 
+> 文中的“首页”对应当时的收入看板，现行入口为收入资料页。当前讨论流程见 [PRD-0004](../../../docs/product/prd/PRD-0004-purchase-council.md)，外发与保存见 [ADR-0009](../../../docs/adr/ADR-0009-llm-purchase-discussion.md)。
+
 ## Purpose
 
 让用户只填写一次到手月收入，即可通过明确作息下持续变化的今日收入估算理解时间与收入的关系；没有购买计划也能完整使用，并可调整依据、在再次打开时继续查看。

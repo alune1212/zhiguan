@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { CATEGORY_SUGGESTIONS, holdingSuggestionFor } from "../domain/categories";
+import { CATEGORY_MAX, CATEGORY_SUGGESTIONS, holdingSuggestionFor, REASON_MAX } from "../domain/categories";
 import { parseAmount } from "../domain/calculation";
-import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate, createPendingDiscussionSave } from "../domain/discussion-autosave";
-import { cardForDiscussion, discussionFingerprint, discussionIsComplete, previewProblems, renderPreview, synthesisPayload, visibleDecision, type BoundDecision, type CitedSpeech } from "../domain/discussion-payload";
+import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate } from "../domain/discussion-autosave";
+import { discussionFingerprint, discussionIsComplete, previewProblems, visibleDecision, type BoundDecision } from "../domain/discussion-payload";
 import { isChangeCondition, leaningWording } from "../domain/model-output";
 import {
   clearDiscussions,
@@ -18,18 +20,18 @@ import {
   storageFullNotice,
   upsertDiscussion,
   withUpdatedDecision,
+  MAX_RATIONALE,
   type DiscussionRecord,
-  type DiscussionRound,
   type DiscussionsReadResult,
   type DiscussionsWriteResult,
 } from "../domain/discussion-store";
-import { buildFactCard, factCardForModel, type FactCard, type FactEvidence, type FactField } from "../domain/fact-card";
+import { buildFactCard, factCardForModel, FACT_FIELDS, type FactCard, type FactEvidence } from "../domain/fact-card";
 import { calculateIncome, type IncomeProfile } from "../domain/income";
-import { defaultPersonas, personaProblems, type Persona } from "../domain/personas";
-import type { PurchaseDecisionCode } from "../domain/purchase-snapshot";
-import { checkSpeech, isUsableSentence, sentenceNote, usableText, type SpeechSentence } from "../domain/speech-check";
-import { DECISION_OPTIONS } from "./App";
-import { loadProvider, parsePurchaseSentence, requestPersona, requestSynthesis, type ProviderStatus } from "./discussion-client";
+import { defaultPersonas, PERSONA_MAX_ENABLED, PERSONA_MAX_TOTAL, PERSONA_MIN_ENABLED, personaProblems, type Persona } from "../domain/personas";
+import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
+import { isUsableSentence, sentenceNote, type SpeechSentence } from "../domain/speech-check";
+import { loadProvider, parsePurchaseSentence, type ProviderStatus } from "./discussion-client";
+import { completedRound, useDiscussionRounds, type RoundView } from "./use-discussion-rounds";
 
 const EVIDENCE_LABEL: Record<FactEvidence, string> = {
   "user-confirmed": "已确认",
@@ -37,22 +39,6 @@ const EVIDENCE_LABEL: Record<FactEvidence, string> = {
   forecast: "预测",
   "insufficient-data": "数据不足",
 };
-
-const FACT_ROWS: readonly { readonly key: keyof FactCard; readonly label: string }[] = [
-  { key: "monthlyIncome", label: "月收入" },
-  { key: "hourlyIncome", label: "每小时收入" },
-  { key: "workdayIncome", label: "一个工作日的收入" },
-  { key: "workTimeEquivalent", label: "工时等价" },
-  { key: "availableMargin", label: "本月可用金额" },
-  { key: "purchaseAfterMargin", label: "买完后本月还剩" },
-  { key: "perUseCost", label: "单次使用成本" },
-  { key: "holdingDailyCost", label: "持有日成本" },
-  { key: "emergencyFund", label: "应急金" },
-  { key: "otherSavings", label: "其他存款" },
-  { key: "purchasePrice", label: "购买价格" },
-  { key: "frequencyCount", label: "使用次数" },
-  { key: "holdingDays", label: "预计持有天数" },
-];
 
 interface Draft {
   sentence: string;
@@ -76,29 +62,6 @@ interface Draft {
   emergencyApproximate: boolean;
   otherSavings: string;
   savingsApproximate: boolean;
-}
-
-interface RoundSpeech {
-  readonly personaId: string;
-  readonly name: string;
-  readonly status: "waiting" | "done" | "failed";
-  readonly usableText: string;
-  readonly sentences: readonly SpeechSentence[];
-}
-
-interface RoundSynthesis {
-  readonly status: "waiting" | "done" | "failed";
-  readonly leaning: string | null;
-  readonly reasons: readonly SpeechSentence[];
-  readonly risks: readonly SpeechSentence[];
-  readonly changeConditions: readonly SpeechSentence[];
-  readonly disagreements: readonly SpeechSentence[];
-  readonly pushbackMissing: boolean;
-}
-
-interface RoundView {
-  readonly speeches: readonly RoundSpeech[];
-  readonly synthesis: RoundSynthesis | null;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -131,9 +94,9 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
       <h2 id={headingId}>事实卡</h2>
       <p>这些数字由已保存的收入资料和本页已确认的输入算出。模型不参与计算。看板上随时变化的累计和速率不在这张卡上。</p>
       <dl className="fact-list">
-        {FACT_ROWS.map((row) => {
+        {FACT_FIELDS.map((row) => {
           const field = card[row.key];
-          if (!isFactField(field)) return null;
+          if (!field) return null;
           return (
             <div key={row.key}>
               <dt>{row.label}</dt>
@@ -154,29 +117,23 @@ export function FactCardView({ card, headingId = "fact-card-heading" }: { readon
 export function DiscussionPage({ profile, now, unsaved }: { readonly profile: IncomeProfile; readonly now: Date; readonly unsaved: boolean }) {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [personas, setPersonas] = useState<Persona[]>(() => defaultPersonas());
-  const [provider, setProvider] = useState<ProviderStatus | null>(null);
-  const [providerKnown, setProviderKnown] = useState(false);
-  const [round1, setRound1] = useState<RoundView | null>(null);
-  const [round2, setRound2] = useState<RoundView | null>(null);
+  const [provider, setProvider] = useState<ProviderStatus | null>();
   const [boundDecision, setBoundDecision] = useState<BoundDecision>({ fingerprint: "", decision: "", rationale: "" });
   const [openRecordId, setOpenRecordId] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ readonly round: 1 | 2; readonly text: string } | null>(null);
   const [library, setLibrary] = useState<DiscussionsReadResult>({ status: "empty" });
   const [notice, setNotice] = useState<string | null>(null);
+  const parsing = useRef<AbortController | null>(null);
   const [parseNotice, setParseNotice] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ readonly kind: "delete" | "clear"; readonly id?: string } | null>(null);
-  const generationRef = useRef(0);
   const gateRef = useRef(createDiscussionSaveGate());
   const completedAtRef = useRef<string | null>(null);
   const savedSnapshotRef = useRef("");
   const revisionRef = useRef<string | null>(null);
-  const confirmedRef = useRef<string | null>(null);
-  const roundsFingerprintRef = useRef<string | null>(null);
   const writeQueue = useRef(createWriteQueue());
-  const leaveFlushRef = useRef(createDiscussionLeaveFlush(createPendingDiscussionSave({
+  const leaveFlushRef = useRef(createDiscussionLeaveFlush({
     set: (callback, delayMs) => window.setTimeout(callback, delayMs),
-    clear: (handle) => window.clearTimeout(handle as number),
-  })));
+    clear: (handle) => window.clearTimeout(handle),
+  }));
   const speechHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -187,11 +144,16 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     void loadProvider(controller.signal).then((status) => {
       if (controller.signal.aborted) return;
       setProvider(status);
-      setProviderKnown(true);
     }).catch(() => {
-      if (!controller.signal.aborted) setProviderKnown(true);
+      if (!controller.signal.aborted) setProvider(null);
     });
-    return () => controller.abort();
+    const cancelParse = () => parsing.current?.abort();
+    window.addEventListener("pagehide", cancelParse);
+    return () => {
+      window.removeEventListener("pagehide", cancelParse);
+      cancelParse();
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -201,9 +163,9 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const priceReady = draft.pricePending === null && parseAmount(draft.price, false).ok;
   const categoryPending = draft.categoryPending !== null && draft.category === draft.categoryPending;
   const suggestion = categoryPending ? null : holdingSuggestionFor(draft.category);
-  const frequency = draft.frequencyPeriod && draft.frequencyCount.trim()
+  const frequency = useMemo(() => draft.frequencyPeriod && draft.frequencyCount.trim()
     ? { period: draft.frequencyPeriod, count: draft.frequencyCount, evidence: draft.frequencyApproximate ? "estimated" as const : "user-confirmed" as const }
-    : null;
+    : null, [draft.frequencyPeriod, draft.frequencyCount, draft.frequencyApproximate]);
   const nowRef = useRef(now);
   nowRef.current = now;
   const calendarStamp = useMemo(() => {
@@ -241,18 +203,17 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     savings: draft.otherSavings.trim() ? [draft.otherSavings, draft.savingsApproximate] : null,
     personas,
   });
+  const { round1, round2, previewText, openPreview, cancelPreview, confirmPreview, retryPersona } = useDiscussionRounds(fingerprint, provider?.host, (next) => {
+    setProvider(next);
+    setNotice(`讨论服务主机已变更为 ${next.host}。请重新预览并确认后再发送。`);
+  });
   const { decision, rationale } = visibleDecision(boundDecision, fingerprint);
 
   useEffect(() => {
-    generationRef.current += 1;
-    roundsFingerprintRef.current = null;
-    setRound1(null);
-    setRound2(null);
     gateRef.current.resetForNewPurchase();
     leaveFlushRef.current.forget();
     completedAtRef.current = null;
     savedSnapshotRef.current = "";
-    confirmedRef.current = null;
     setBoundDecision((current) => current.fingerprint === fingerprint ? current : { fingerprint, decision: "", rationale: "" });
   }, [fingerprint]);
 
@@ -266,12 +227,12 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     personas,
   });
   const serviceAvailable = provider?.available === true;
-  const personaFailed = Boolean(round1?.speeches.some((speech) => speech.status === "failed") || round2?.speeches.some((speech) => speech.status === "failed"));
-  const synthesisFailed = round1?.synthesis?.status === "failed" || round2?.synthesis?.status === "failed";
-  const synthesisShown = round1?.synthesis?.status === "done" || round2?.synthesis?.status === "done";
-  const roundBusy = Boolean(round1?.speeches.some((speech) => speech.status === "waiting") || round1?.synthesis?.status === "waiting"
-    || round2?.speeches.some((speech) => speech.status === "waiting") || round2?.synthesis?.status === "waiting");
-  const complete = !roundBusy && card !== null && problems.length === 0 && discussionIsComplete({
+  const rounds = [round1, round2];
+  const personaFailed = rounds.some((round) => round?.speeches.some((speech) => speech.status === "failed"));
+  const synthesisFailed = rounds.some((round) => round?.synthesis?.status === "failed");
+  const synthesisShown = rounds.some((round) => round?.synthesis?.status === "done");
+  const roundBusy = rounds.some((round) => round?.synthesis?.status === "waiting" || round?.speeches.some((speech) => speech.status === "waiting"));
+  const complete = provider !== undefined && !roundBusy && card !== null && problems.length === 0 && discussionIsComplete({
     synthesisShown,
     serviceAvailable,
     personaFailed,
@@ -282,13 +243,13 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
   useEffect(() => {
     const leaveFlush = leaveFlushRef.current;
-    if (!complete || !card || ((round1 || round2) && roundsFingerprintRef.current !== fingerprint) || savedSnapshotRef.current === saveSnapshot) {
+    if (!complete || !card || savedSnapshotRef.current === saveSnapshot) {
       leaveFlush.forget();
       return;
     }
-    if ([...rationale].length > 2000) {
+    if ([...rationale].length > MAX_RATIONALE) {
       leaveFlush.forget();
-      setNotice("依据超过 2000 字，请改短。这次没有写入。");
+      setNotice(`依据超过 ${MAX_RATIONALE} 字，请改短。这次没有写入。`);
       return;
     }
     const generation = gateRef.current.generation;
@@ -304,10 +265,6 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     const persist = () => {
       if (savedSnapshotRef.current === snapshot || !gateRef.current.stillCurrent(generation, id)) return;
       const record = toRecord(id, completedAt, card, draft, personas, round1, round2, decision, rationale);
-      if (!record) {
-        setNotice("这次讨论还不能写入本地。");
-        return;
-      }
       void writeQueue.current.enqueue(async () => {
         if (savedSnapshotRef.current === snapshot || !gateRef.current.stillCurrent(generation, id)) return;
         const result = await upsertDiscussion(record, revisionRef.current);
@@ -322,7 +279,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         setNotice(discussionWriteFailureNotice(result, "这次没有写入本地。页面上的内容还在，刷新后可能丢失。"));
       });
     };
-    leaveFlush.arm(persist, persist, 400);
+    leaveFlush.arm(persist, 400);
     return () => leaveFlush.disarm();
   }, [card, complete, draft, decision, fingerprint, personas, rationale, round1, round2, saveSnapshot]);
 
@@ -331,11 +288,20 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
   const updateDraft = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
 
+  const updatePersona = (id: string, patch: Partial<Persona>) => {
+    setPersonas((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
+
   const applyParse = async () => {
     const text = draft.sentence.trim();
     if (!text) return;
     setParseNotice(null);
-    const parsed = await parsePurchaseSentence(text);
+    parsing.current?.abort();
+    const controller = new AbortController();
+    parsing.current = controller;
+    const parsed = await parsePurchaseSentence(text, controller.signal);
+    if (controller.signal.aborted) return;
+    parsing.current = null;
     if (!parsed) {
       setParseNotice("这次没有识别出来。可以直接填写，不会自动重试。");
       return;
@@ -357,116 +323,9 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     setParseNotice("识别结果已填进空白栏，价格和类别要确认后才进入事实卡。已写过的理由没有被覆盖。");
   };
 
-  const openPreview = (round: 1 | 2) => {
+  const previewRound = (round: 1 | 2) => {
     if (!card || !provider?.available || problems.length > 0) return;
-    const validated = round === 2 ? validatedSpeeches(round1) : [];
-    setPreview({
-      round,
-      text: renderPreview({
-        round,
-        card,
-        category: draft.category,
-        reason: draft.reason,
-        personas,
-        providerHost: provider.host,
-        validatedSpeeches: validated,
-      }),
-    });
-  };
-
-  const sendRound = async (round: 1 | 2) => {
-    if (!card || !provider?.available) return;
-    const enabled = personas.filter((persona) => persona.enabled);
-    const sharedCard = cardForDiscussion(card, enabled);
-    const category = draft.category.trim();
-    const reason = draft.reason.trim();
-    const prior = validatedSpeeches(round1);
-    const generation = ++generationRef.current;
-    confirmedRef.current = fingerprint;
-    const waiting: RoundView = {
-      speeches: enabled.map((persona) => ({ personaId: persona.id, name: persona.name, status: "waiting", usableText: "", sentences: [] })),
-      synthesis: null,
-    };
-    if (round === 1) setRound1(waiting);
-    else setRound2(waiting);
-    setPreview(null);
-    const settled = await Promise.all(enabled.map(async (persona) => {
-      const others = prior.filter((speech) => speech.personaId !== persona.id);
-      const own = prior.find((speech) => speech.personaId === persona.id)?.text ?? "";
-      const body = round === 1
-        ? { factCard: sharedCard, category, reason, persona, round: 1 }
-        : { factCard: sharedCard, category, reason, persona, round: 2, ownSpeech: own, otherSpeeches: others };
-      const result = await requestPersona(body);
-      return result === "failed" ? failedSpeech(persona) : doneSpeech(persona, result.points, result.pushback, sharedCard.citations);
-    }));
-    if (generation !== generationRef.current) return;
-    const usable = settled.filter((speech) => speech.usableText.trim().length > 0).map((speech) => ({ personaId: speech.personaId, name: speech.name, text: speech.usableText }));
-    let synthesis: RoundView["synthesis"] = { status: "failed", leaning: null, reasons: [], risks: [], changeConditions: [], disagreements: [], pushbackMissing: !hasPushback(enabled, usable) };
-    if (usable.length > 0) {
-      const payload = synthesisPayload(card, category, reason, enabled, usable);
-      const result = await requestSynthesis({
-        factCard: payload.factCard,
-        category: payload.category,
-        reason: payload.reason,
-        personas: payload.personas,
-        speeches: payload.speeches,
-      });
-      if (generation !== generationRef.current) return;
-      synthesis = result === "failed" ? synthesis : doneSynthesis(result, payload.factCard.citations, !payload.pushbackAvailable);
-    }
-    const next = { speeches: settled, synthesis };
-    roundsFingerprintRef.current = fingerprint;
-    if (round === 1) setRound1(next);
-    else setRound2(next);
-    speechHeadingRef.current?.focus();
-  };
-
-  const retryPersona = async (round: 1 | 2, personaId: string) => {
-    if (!card || confirmedRef.current !== fingerprint || !provider?.available) return;
-    const source = round === 1 ? round1 : round2;
-    const persona = personas.find((item) => item.id === personaId);
-    if (!source || !persona) return;
-    const generation = ++generationRef.current;
-    const enabled = personas.filter((item) => item.enabled);
-    const sharedCard = cardForDiscussion(card, enabled);
-    const mark = (status: RoundSpeech["status"], speech?: RoundSpeech) => {
-      const speeches = source.speeches.map((item) => item.personaId === personaId ? (speech ?? { ...item, status }) : item);
-      const next = { speeches, synthesis: source.synthesis };
-      if (round === 1) setRound1(next);
-      else setRound2(next);
-    };
-    mark("waiting");
-    const prior = round === 2 ? validatedSpeeches(round1) : [];
-    const result = await requestPersona(round === 1
-      ? { factCard: sharedCard, category: draft.category.trim(), reason: draft.reason.trim(), persona, round: 1 }
-      : {
-        factCard: sharedCard,
-        category: draft.category.trim(),
-        reason: draft.reason.trim(),
-        persona,
-        round: 2,
-        ownSpeech: prior.find((speech) => speech.personaId === persona.id)?.text ?? "",
-        otherSpeeches: prior.filter((speech) => speech.personaId !== persona.id),
-      });
-    if (generation !== generationRef.current) return;
-    const speech = result === "failed" ? failedSpeech(persona) : doneSpeech(persona, result.points, result.pushback, sharedCard.citations);
-    mark(speech.status, speech);
-    if (speech.status === "done") void sendSynthesisAgain(round, generation, sharedCard, enabled, source.speeches.map((item) => item.personaId === personaId ? speech : item));
-  };
-
-  const sendSynthesisAgain = async (round: 1 | 2, generation: number, sharedCard: FactCard, enabled: readonly Persona[], speeches: readonly RoundSpeech[]) => {
-    const usable = speeches.filter((speech) => speech.usableText.trim()).map((speech) => ({ personaId: speech.personaId, name: speech.name, text: speech.usableText }));
-    if (usable.length === 0 || generation !== generationRef.current) return;
-    const payload = synthesisPayload(sharedCard, draft.category.trim(), draft.reason.trim(), enabled, usable);
-    const result = await requestSynthesis({ factCard: payload.factCard, category: payload.category, reason: payload.reason, personas: payload.personas, speeches: payload.speeches });
-    if (generation !== generationRef.current) return;
-    const synthesis = result === "failed"
-      ? { status: "failed" as const, leaning: null, reasons: [], risks: [], changeConditions: [], disagreements: [], pushbackMissing: !payload.pushbackAvailable }
-      : doneSynthesis(result, payload.factCard.citations, !payload.pushbackAvailable);
-    const next = { speeches, synthesis };
-    roundsFingerprintRef.current = fingerprint;
-    if (round === 1) setRound1(next);
-    else setRound2(next);
+    openPreview({ round, card, category: draft.category, reason: draft.reason, personas });
   };
 
   const removeSaved = (id: string) => {
@@ -496,8 +355,8 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const openRecord = library.status === "ready" ? library.document.records.find((item) => item.id === openRecordId) ?? null : null;
 
   const updateOpenDecision = (record: DiscussionRecord, code: PurchaseDecisionCode, nextRationale: string) => {
-    if ([...nextRationale].length > 2000) {
-      setNotice("依据超过 2000 字，请改短。这一条没有改。");
+    if ([...nextRationale].length > MAX_RATIONALE) {
+      setNotice(`依据超过 ${MAX_RATIONALE} 字，请改短。这一条没有改。`);
       return;
     }
     void writeQueue.current.enqueue(async () => {
@@ -548,7 +407,11 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="parse-heading">用一句话说明</h2>
         <p>可以跳过。识别会把这一句话发给 DeepSeek（{provider?.host ?? "api.deepseek.com"}）。不会发送收入资料，也不会生成购买建议。</p>
         <label htmlFor="purchase-sentence">想买什么、多少钱、什么类别</label>
-        <textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => updateDraft({ sentence: event.currentTarget.value })} />
+        <Textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => {
+          parsing.current?.abort();
+          setParseNotice(null);
+          updateDraft({ sentence: event.currentTarget.value });
+        }} />
         <Button type="button" variant="secondary" onClick={() => void applyParse()} disabled={draft.sentence.trim().length === 0 || !serviceAvailable}>识别价格和类别</Button>
         {parseNotice ? <p role="status">{parseNotice}</p> : null}
       </section>
@@ -557,7 +420,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="purchase-input-heading">这笔购买</h2>
         <div className="field">
           <label htmlFor="purchase-price">购买价格（元）</label>
-          <input id="purchase-price" inputMode="decimal" autoComplete="off" value={draft.price} onChange={(event) => {
+          <Input id="purchase-price" inputMode="decimal" autoComplete="off" value={draft.price} onChange={(event) => {
             const price = event.currentTarget.value;
             updateDraft({ price, pricePending: draft.pricePending !== null && price !== draft.pricePending ? null : draft.pricePending });
           }} />
@@ -566,11 +429,11 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         </div>
         <div className="field">
           <label htmlFor="purchase-category">类别</label>
-          <input id="purchase-category" value={draft.category} aria-describedby="category-hint" onChange={(event) => {
+          <Input id="purchase-category" value={draft.category} aria-describedby="category-hint" onChange={(event) => {
             const category = event.currentTarget.value;
             updateDraft({ category, categoryPending: draft.categoryPending !== null && category !== draft.categoryPending ? null : draft.categoryPending });
           }} />
-          <p id="category-hint">自由填写，最长 40 字，当前 {[...draft.category].length} 字。超过 40 字不能预览，页面不会截断。</p>
+          <p id="category-hint">自由填写，最长 {CATEGORY_MAX} 字，当前 {[...draft.category].length} 字。超过 {CATEGORY_MAX} 字不能预览，页面不会截断。</p>
           <div className="discussion-picks" role="group" aria-label="常用类别">
             {CATEGORY_SUGGESTIONS.map((item) => (
               <Button key={item.label} type="button" variant="outline" onClick={() => updateDraft({ category: item.label, categoryPending: null })}>{item.label}</Button>
@@ -581,8 +444,8 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         </div>
         <div className="field">
           <label htmlFor="purchase-reason">为什么想买</label>
-          <textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
-          <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 500 字不能预览。` : `最长 500 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
+          <Textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
+          <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 ${REASON_MAX} 字不能预览。` : `最长 ${REASON_MAX} 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
         </div>
         <fieldset>
           <legend>使用频率（可选）</legend>
@@ -593,12 +456,12 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
             <option value="week">每周</option>
           </select>
           <label htmlFor="frequency-count">次数</label>
-          <input id="frequency-count" inputMode="decimal" value={draft.frequencyCount} onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })} />
+          <Input id="frequency-count" inputMode="decimal" value={draft.frequencyCount} onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="frequency-approximate" checked={draft.frequencyApproximate} onCheckedChange={(checked) => updateDraft({ frequencyApproximate: checked === true })} />次数是大概数</label>
         </fieldset>
         <div className="field">
           <label htmlFor="holding-days">预计持有天数（可选）</label>
-          <input id="holding-days" inputMode="numeric" value={draft.holdingDays} onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })} />
+          <Input id="holding-days" inputMode="numeric" value={draft.holdingDays} onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })} />
           <Button type="button" variant="secondary" onClick={() => updateDraft({ holdingConfirmed: /^[1-9]\d{0,4}$/u.test(draft.holdingDays.trim()) })}>确认这个天数</Button>
           <label className="check-line"><Checkbox id="holding-approximate" checked={draft.holdingApproximate} onCheckedChange={(checked) => updateDraft({ holdingApproximate: checked === true })} />天数是大概数</label>
           <p>{draft.holdingConfirmed ? "这个天数已确认，会参与日均成本。" : "未确认的天数和类别建议都不会参与计算。"}</p>
@@ -606,19 +469,19 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <fieldset>
           <legend>本月固定支出（可选）</legend>
           <label htmlFor="fixed-expenses">金额（元）</label>
-          <input id="fixed-expenses" inputMode="decimal" value={draft.fixedExpenses} onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })} />
+          <Input id="fixed-expenses" inputMode="decimal" value={draft.fixedExpenses} onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="fixed-complete" checked={draft.fixedComplete} onCheckedChange={(checked) => updateDraft({ fixedComplete: checked === true })} />已经包含本月全部固定支出</label>
           <label className="check-line"><Checkbox id="fixed-approximate" checked={draft.fixedApproximate} onCheckedChange={(checked) => updateDraft({ fixedApproximate: checked === true })} />支出是大概数</label>
           <p>不填，或还没确认已经填全时，两项余量都是数据不足，不会显示成 0。</p>
         </fieldset>
         <div className="field">
           <label htmlFor="emergency-fund">应急金（可选，元）</label>
-          <input id="emergency-fund" inputMode="decimal" value={draft.emergencyFund} onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })} />
+          <Input id="emergency-fund" inputMode="decimal" value={draft.emergencyFund} onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="emergency-approximate" checked={draft.emergencyApproximate} onCheckedChange={(checked) => updateDraft({ emergencyApproximate: checked === true })} />应急金是大概数</label>
         </div>
         <div className="field">
           <label htmlFor="other-savings">其他存款（可选，元）</label>
-          <input id="other-savings" inputMode="decimal" value={draft.otherSavings} onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })} />
+          <Input id="other-savings" inputMode="decimal" value={draft.otherSavings} onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="savings-approximate" checked={draft.savingsApproximate} onCheckedChange={(checked) => updateDraft({ savingsApproximate: checked === true })} />其他存款是大概数</label>
           <p>应急金和其他存款分开填写。没填的那一项不会出现，也不会并进另一项。</p>
         </div>
@@ -630,7 +493,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
       <section className="card" aria-labelledby="persona-heading">
         <h2 id="persona-heading">人物</h2>
-        <p>启用 1 到 5 位，其中至少一位反对这笔开销。出厂时上司关闭，「5 年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。</p>
+        <p>启用 {PERSONA_MIN_ENABLED} 到 {PERSONA_MAX_ENABLED} 位，其中至少一位反对这笔开销。出厂时上司关闭，「5 年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。</p>
         {personaProblems(personas).map((problem) => <p key={problem} role="status">{problem}</p>)}
         <div className="discussion-people">
           {personas.map((persona) => (
@@ -644,21 +507,21 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
                 ["moneyAttitude", "对钱的态度"],
               ] as const).map(([key, label]) => (
                 <label key={key} htmlFor={`${persona.id}-${key}`}>{label}
-                  <input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, [key]: event.currentTarget.value } : item))} />
+                  <Input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })} />
                 </label>
               ))}
               <label htmlFor={`${persona.id}-stance`}>立场
-                <select id={`${persona.id}-stance`} value={persona.stance} onChange={(event) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" } : item))}>
+                <select id={`${persona.id}-stance`} value={persona.stance} onChange={(event) => updatePersona(persona.id, { stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" })}>
                   <option value="ordinary">普通</option>
                   <option value="pushback">反对</option>
                 </select>
               </label>
-              <label className="check-line"><Checkbox id={`${persona.id}-enabled`} checked={persona.enabled} onCheckedChange={(checked) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, enabled: checked === true } : item))} />启用</label>
+              <label className="check-line"><Checkbox id={`${persona.id}-enabled`} checked={persona.enabled} onCheckedChange={(checked) => updatePersona(persona.id, { enabled: checked === true })} />启用</label>
               <Button type="button" variant="ghost" disabled={personas.length <= 1} onClick={() => setPersonas((current) => current.filter((item) => item.id !== persona.id))}>移出这位</Button>
             </fieldset>
           ))}
         </div>
-        <Button type="button" variant="secondary" disabled={personas.length >= 5} onClick={() => setPersonas((current) => [...current, {
+        <Button type="button" variant="secondary" disabled={personas.length >= PERSONA_MAX_TOTAL} onClick={() => setPersonas((current) => [...current, {
           id: globalThis.crypto.randomUUID(),
           name: "新人物",
           relationship: "新人物",
@@ -672,15 +535,15 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
       <section className="card" aria-labelledby="send-heading">
         <h2 id="send-heading">发送讨论</h2>
-        {!providerKnown ? <p role="status">正在查看讨论服务。</p> : null}
-        {providerKnown && !serviceAvailable ? <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p> : null}
+        {provider === undefined ? <p role="status">正在查看讨论服务。</p> : null}
+        {provider !== undefined && !serviceAvailable ? <p role="status">讨论暂时不可用。事实卡和五种决定仍然可以用。不会自动重试。</p> : null}
         {problems.map((problem) => <p key={problem}>{problem}</p>)}
-        <Button type="button" disabled={!card || !serviceAvailable || problems.length > 0 || roundBusy} onClick={() => openPreview(1)}>预览第一轮全文</Button>
-        {round1 && !roundBusy ? <Button type="button" variant="secondary" disabled={!card || !serviceAvailable || problems.length > 0} onClick={() => openPreview(2)}>让他们回应彼此</Button> : null}
+        <Button type="button" disabled={!card || !serviceAvailable || problems.length > 0 || roundBusy} onClick={() => previewRound(1)}>预览第一轮全文</Button>
+        {round1 && !roundBusy ? <Button type="button" variant="secondary" disabled={!card || !serviceAvailable || problems.length > 0} onClick={() => previewRound(2)}>让他们回应彼此</Button> : null}
       </section>
 
-      {round1 ? <RoundViewSection title="第一轮" round={round1} canRetry={confirmedRef.current === fingerprint && serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(1, id)} headingRef={speechHeadingRef} /> : null}
-      {round2 ? <RoundViewSection title="第二轮" round={round2} canRetry={confirmedRef.current === fingerprint && serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(2, id)} /> : null}
+      {round1 ? <RoundViewSection title="第一轮" round={round1} canRetry={serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(1, id)} headingRef={speechHeadingRef} /> : null}
+      {round2 ? <RoundViewSection title="第二轮" round={round2} canRetry={serviceAvailable && !roundBusy} onRetry={(id) => void retryPersona(2, id)} /> : null}
 
       <section className="card" aria-labelledby="decision-title">
         <h2 id="decision-title">你的决定</h2>
@@ -694,8 +557,8 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
           ))}
         </RadioGroup>
         <label htmlFor="decision-note">自己的依据（可选，只留在本地）</label>
-        <textarea id="decision-note" rows={3} value={rationale} aria-describedby="decision-note-hint" onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })} />
-        <p id="decision-note-hint">当前 {[...rationale].length} 字，超过 2000 字不会写入。</p>
+        <Textarea id="decision-note" rows={3} value={rationale} aria-describedby="decision-note-hint" onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })} />
+        <p id="decision-note-hint">当前 {[...rationale].length} 字，超过 {MAX_RATIONALE} 字不会写入。</p>
       </section>
 
       <section className="card" aria-labelledby="saved-heading">
@@ -717,16 +580,16 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
       </section>
       {notice ? <p className="income-notice" role="status">{notice}</p> : null}
 
-      <AlertDialog open={preview !== null} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+      <AlertDialog open={previewText !== null} onOpenChange={(open) => { if (!open) cancelPreview(); }}>
         <AlertDialogContent className="discussion-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>确认发送这一轮？</AlertDialogTitle>
             <AlertDialogDescription>下面是即将发送的全文，可以选择复制。不确认就不会发送。</AlertDialogDescription>
           </AlertDialogHeader>
-          <pre className="discussion-preview" tabIndex={0}>{preview?.text}</pre>
+          <pre className="discussion-preview" tabIndex={0}>{previewText}</pre>
           <AlertDialogFooter>
             <AlertDialogCancel>先不发送</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { if (preview) void sendRound(preview.round); }}>确认发送</AlertDialogAction>
+            <AlertDialogAction onClick={async () => { if (await confirmPreview()) speechHeadingRef.current?.focus(); }}>确认发送</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -764,7 +627,7 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
   useEffect(() => { detailRef.current?.focus(); }, [record.id]);
   useEffect(() => { setRationaleDraft(record.decision?.rationale ?? ""); }, [record.id]);
   useEffect(() => {
-    if (!record.decision || rationaleDraft === record.decision.rationale || [...rationaleDraft].length > 2000) return;
+    if (!record.decision || rationaleDraft === record.decision.rationale || [...rationaleDraft].length > MAX_RATIONALE) return;
     const handle = window.setTimeout(() => onRationaleRef.current(rationaleDraft), 400);
     return () => window.clearTimeout(handle);
   }, [rationaleDraft, record.decision, record.id]);
@@ -773,8 +636,8 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
       <h3 id="saved-detail-heading" tabIndex={-1} ref={detailRef}>这条已保存的讨论</h3>
       <p>{record.category}。理由：{record.reason}</p>
       <FactCardView card={record.factCard} headingId="saved-fact-card-heading" />
-      <RoundViewSection title="保存的第一轮" round={storedRound(record.round1)} canRetry={false} onRetry={() => undefined} />
-      {record.round2 ? <RoundViewSection title="保存的第二轮" round={storedRound(record.round2)} canRetry={false} onRetry={() => undefined} /> : null}
+      <RoundViewSection title="保存的第一轮" round={record.round1} canRetry={false} onRetry={() => undefined} />
+      {record.round2 ? <RoundViewSection title="保存的第二轮" round={record.round2} canRetry={false} onRetry={() => undefined} /> : null}
       <p>这是当时保存的内容。改决定会更新这一条，不会另存一条。</p>
       <RadioGroup className="decision-options" name="saved-decision" value={record.decision?.code ?? ""} aria-labelledby="saved-detail-heading" onValueChange={(value) => onDecision(value as PurchaseDecisionCode, rationaleDraft)}>
         {DECISION_OPTIONS.map((option) => (
@@ -785,31 +648,10 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
         ))}
       </RadioGroup>
       <label htmlFor="saved-decision-note">自己的依据</label>
-      <textarea id="saved-decision-note" rows={3} value={rationaleDraft} disabled={record.decision === null} onChange={(event) => setRationaleDraft(event.currentTarget.value)} onBlur={() => { if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= 2000) onRationale(rationaleDraft); }} />
+      <Textarea id="saved-decision-note" rows={3} value={rationaleDraft} disabled={record.decision === null} onChange={(event) => setRationaleDraft(event.currentTarget.value)} onBlur={() => { if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= MAX_RATIONALE) onRationale(rationaleDraft); }} />
       <Button type="button" variant="ghost" onClick={onClose}>收起这条讨论</Button>
     </div>
   );
-}
-
-function storedRound(round: DiscussionRound): RoundView {
-  return {
-    speeches: round.speeches.map((speech) => ({
-      personaId: speech.personaId,
-      name: speech.name,
-      status: speech.status,
-      usableText: speech.usableText,
-      sentences: speech.sentences.map((sentence) => ({ ...sentence })),
-    })),
-    synthesis: round.synthesis ? {
-      status: round.synthesis.status,
-      leaning: round.synthesis.leaning,
-      reasons: round.synthesis.reasons.map((sentence) => ({ ...sentence })),
-      risks: round.synthesis.risks.map((sentence) => ({ ...sentence })),
-      changeConditions: round.synthesis.changeConditions.map((sentence) => ({ ...sentence })),
-      disagreements: round.synthesis.disagreements.map((sentence) => ({ ...sentence })),
-      pushbackMissing: round.synthesis.pushbackMissing,
-    } : null,
-  };
 }
 
 function RoundViewSection({ title, round, canRetry, onRetry, headingRef }: {
@@ -824,8 +666,8 @@ function RoundViewSection({ title, round, canRetry, onRetry, headingRef }: {
     <section className="card" aria-labelledby={`${title}-heading`}>
       <h2 id={`${title}-heading`} tabIndex={-1} ref={headingRef}>{title}</h2>
       {round.speeches.map((speech) => (
-        <article key={speech.personaId} aria-labelledby={`${speech.personaId}-speech`}>
-          <h3 id={`${speech.personaId}-speech`}>{speech.name}</h3>
+        <article key={speech.personaId} aria-labelledby={`${title}-${speech.personaId}-speech`}>
+          <h3 id={`${title}-${speech.personaId}-speech`}>{speech.name}</h3>
           <p role="status">{speech.status === "waiting" ? "正在生成" : speech.status === "failed" ? "这次没生成" : "已生成"}</p>
           {speech.sentences.map((sentence, index) => (
             <p key={`${sentence.text}-${index}`}>{sentence.text}{sentenceNote(sentence) ? <span className="speech-note"> {sentenceNote(sentence)}</span> : null}</p>
@@ -874,47 +716,6 @@ function discussionWriteFailureNotice(result: DiscussionsWriteResult, fallback: 
   return fallback;
 }
 
-function isFactField(value: FactCard[keyof FactCard]): value is FactField {
-  return typeof value === "object" && value !== null && "evidence" in value && "display" in value;
-}
-
-function failedSpeech(persona: Persona): RoundSpeech {
-  return { personaId: persona.id, name: persona.name, status: "failed", usableText: "", sentences: [] };
-}
-
-function doneSpeech(persona: Persona, points: readonly string[], pushback: string | null, citations: readonly string[]): RoundSpeech {
-  const sentences = [...points.flatMap((point) => checkSpeech(point, citations)), ...(pushback ? checkSpeech(pushback, citations) : [])];
-  return { personaId: persona.id, name: persona.name, status: "done", usableText: usableText(sentences), sentences };
-}
-
-function doneSynthesis(result: { readonly leaning: string; readonly reasons: readonly string[]; readonly risks: readonly string[]; readonly changeConditions: readonly string[]; readonly disagreements: readonly string[] }, citations: readonly string[], pushbackMissing: boolean): RoundView["synthesis"] {
-  const leaning = leaningWording(result.leaning);
-  if (!leaning) return { status: "failed", leaning: null, reasons: [], risks: [], changeConditions: [], disagreements: [], pushbackMissing };
-  return {
-    status: "done",
-    leaning: result.leaning,
-    reasons: result.reasons.flatMap((item) => checkSpeech(item, citations)),
-    risks: result.risks.flatMap((item) => checkSpeech(item, citations)),
-    changeConditions: result.changeConditions.flatMap((item) => checkSpeech(item, citations)),
-    disagreements: result.disagreements.flatMap((item) => checkSpeech(item, citations)),
-    pushbackMissing,
-  };
-}
-
-function validatedSpeeches(round: RoundView | null): CitedSpeech[] {
-  if (!round) return [];
-  return round.speeches.filter((speech) => speech.status === "done" && speech.usableText.trim().length > 0).map((speech) => ({
-    personaId: speech.personaId,
-    name: speech.name,
-    text: speech.usableText,
-  }));
-}
-
-function hasPushback(personas: readonly Persona[], speeches: readonly CitedSpeech[]): boolean {
-  const ids = new Set(personas.filter((persona) => persona.enabled && persona.stance === "pushback").map((persona) => persona.id));
-  return speeches.some((speech) => ids.has(speech.personaId));
-}
-
 function toRecord(
   id: string,
   completedAt: string,
@@ -925,8 +726,8 @@ function toRecord(
   round2: RoundView | null,
   decision: PurchaseDecisionCode | "",
   rationale: string,
-): DiscussionRecord | null {
-  const record: DiscussionRecord = {
+): DiscussionRecord {
+  return {
     id,
     completedAt,
     updatedAt: new Date().toISOString(),
@@ -934,34 +735,8 @@ function toRecord(
     category: draft.category.trim(),
     reason: draft.reason.trim(),
     personas: personas.map((persona) => ({ ...persona })),
-    round1: toStoredRound(round1),
-    round2: round2 ? toStoredRound(round2) : null,
+    round1: completedRound(round1),
+    round2: round2 ? completedRound(round2) : null,
     decision: decision === "" ? null : { code: decision, rationale },
   };
-  return record;
-}
-
-function toStoredRound(round: RoundView | null): DiscussionRound {
-  const speeches = (round?.speeches ?? []).filter((speech) => speech.status !== "waiting").map((speech) => ({
-    personaId: speech.personaId,
-    name: speech.name,
-    status: speech.status === "failed" ? "failed" as const : "done" as const,
-    usableText: speech.usableText,
-    sentences: speech.sentences.map((sentence) => ({
-      text: sentence.text,
-      numberMismatch: sentence.numberMismatch,
-      pressure: sentence.pressure,
-      verdict: sentence.verdict,
-    })),
-  }));
-  const synthesis = round?.synthesis && round.synthesis.status !== "waiting" ? {
-    status: round.synthesis.status,
-    leaning: round.synthesis.leaning,
-    reasons: round.synthesis.reasons,
-    risks: round.synthesis.risks,
-    changeConditions: round.synthesis.changeConditions,
-    disagreements: round.synthesis.disagreements,
-    pushbackMissing: round.synthesis.pushbackMissing,
-  } : null;
-  return { speeches, synthesis };
 }

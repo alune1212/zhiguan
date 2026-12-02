@@ -1,62 +1,33 @@
-export function createPendingDiscussionSave(timers: {
-  readonly set: (callback: () => void, delayMs: number) => unknown;
-  readonly clear: (handle: unknown) => void;
+export function createDiscussionLeaveFlush<Handle>(timers: {
+  readonly set: (callback: () => void, delayMs: number) => Handle;
+  readonly clear: (handle: Handle) => void;
 }) {
   let pending: (() => void) | null = null;
-  let handle: unknown = null;
-  const clearTimer = () => {
-    if (handle === null) return;
-    timers.clear(handle);
+  let handle: Handle | null = null;
+  const disarm = () => {
+    if (handle !== null) timers.clear(handle);
     handle = null;
   };
-  return {
-    schedule(task: () => void, delayMs: number) {
-      clearTimer();
-      pending = task;
-      handle = timers.set(() => {
-        if (pending !== task) return;
-        handle = null;
-        pending = null;
-        task();
-      }, delayMs);
-    },
-    cancelTimer: clearTimer,
-    drop() {
-      clearTimer();
-      pending = null;
-    },
+  const forget = () => {
+    disarm();
+    pending = null;
   };
-}
-
-type PendingDiscussionSave = ReturnType<typeof createPendingDiscussionSave>;
-
-export function createDiscussionLeaveFlush(pending: PendingDiscussionSave) {
-  let saveNow: (() => void) | null = null;
   return {
-    arm(saveNowFn: () => void, saveLater: () => void, delayMs: number) {
-      let spent = false;
-      const run = (fn: () => void) => {
-        if (spent) return;
-        spent = true;
-        saveNow = null;
-        fn();
+    arm(save: () => void, delayMs: number) {
+      disarm();
+      const flush = () => {
+        if (pending !== flush) return;
+        forget();
+        save();
       };
-      saveNow = () => run(saveNowFn);
-      pending.schedule(() => run(saveLater), delayMs);
+      pending = flush;
+      handle = timers.set(flush, delayMs);
     },
-    /** 只取消定时器。卸载清理若先跑到这里，离开页面仍要能写完。 */
-    disarm() {
-      pending.cancelTimer();
-    },
-    forget() {
-      pending.drop();
-      saveNow = null;
-    },
+    // 效果清理可能先于卸载回调，取消计时后仍保留待写内容。
+    disarm,
+    forget,
     leave() {
-      const save = saveNow;
-      pending.drop();
-      saveNow = null;
-      save?.();
+      pending?.();
     },
   };
 }

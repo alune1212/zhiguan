@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../server/app";
-import { PERSONA_INSTRUCTION, SYNTHESIS_INSTRUCTION, personaTurnPayload, renderPreview, synthesisPayload, cardForDiscussion } from "../src/domain/discussion-payload";
+import { requestPersona, requestSynthesis } from "../src/app/discussion-client";
+import { PERSONA_INSTRUCTION, SYNTHESIS_INSTRUCTION, personaTurnForRound, renderPreview, synthesisPayload } from "../src/domain/discussion-payload";
 import { buildFactCard } from "../src/domain/fact-card";
 import { defaultProfile } from "../src/domain/income";
 import { defaultPersonas } from "../src/domain/personas";
@@ -351,7 +352,7 @@ describe("discussion server", () => {
       { personaId: family.id, name: family.name, text: "旧的坏了" },
       { personaId: "future-self", name: "5 年后的你", text: "先看工时" },
     ];
-    const sharedCard = cardForDiscussion(card(), enabled);
+    const round1 = { round: 1, card: card(), category: "家电", reason: "旧的坏了", personas, providerHost: "api.deepseek.com" } as const;
     let personaRaw = "";
     let synthesisRaw = "";
     const fetchImpl: typeof fetch = async (_input, init) => {
@@ -371,23 +372,18 @@ describe("discussion server", () => {
       return new Response(chatCompletion(content), { status: 200, headers: { "content-type": "application/json" } });
     };
     const app = createApp({ env: { DEEPSEEK_API_KEY: secret }, fetchImpl, log: () => undefined });
-    const personaResponse = await app.request("http://127.0.0.1:4174/api/discussion/persona", request("/api/discussion/persona", {
-      factCard: sharedCard,
-      category: "家电",
-      reason: "旧的坏了",
-      persona: family,
-      round: 1,
-    }));
-    expect(personaResponse.status).toBe(200);
-    const synthesisInput = synthesisPayload(card(), "家电", "旧的坏了", personas, speeches);
-    const synthesisResponse = await app.request("http://127.0.0.1:4174/api/discussion/synthesis", request("/api/discussion/synthesis", {
-      factCard: synthesisInput.factCard,
-      category: synthesisInput.category,
-      reason: synthesisInput.reason,
-      personas: synthesisInput.personas,
-      speeches: synthesisInput.speeches,
-    }));
-    expect(synthesisResponse.status).toBe(200);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const origin = "http://127.0.0.1:4174";
+      const headers = new Headers(init?.headers);
+      headers.set("host", new URL(origin).host);
+      headers.set("origin", origin);
+      return app.request(new URL(String(input), origin), { ...init, headers });
+    });
+    const confirmedProvider = { host: round1.providerHost, onChange: vi.fn() };
+    const round1Turn = personaTurnForRound(round1, family);
+    expect(await requestPersona(round1Turn, confirmedProvider)).toMatchObject({ personaId: family.id });
+    const synthesisInput = synthesisPayload(round1.card, round1.category, round1.reason, personas, speeches);
+    expect(await requestSynthesis(synthesisInput, confirmedProvider)).toMatchObject({ leaning: "lean-wait" });
 
     const personaBody = sentChat(personaRaw);
     const synthesisBody = sentChat(synthesisRaw);
@@ -405,46 +401,69 @@ describe("discussion server", () => {
     expect(synthesisUser).not.toHaveProperty("instruction");
     expect(synthesisUser).toEqual(synthesisInput);
 
-    const round1Turn = personaTurnPayload(card(), "家电", "旧的坏了", family, enabled, 1);
     expect(personaUser).toEqual(round1Turn);
-    const round1Preview = renderPreview({
-      round: 1,
-      card: card(),
-      category: "家电",
-      reason: "旧的坏了",
-      personas,
-      providerHost: "api.deepseek.com",
-    });
+    expect(personaUser).not.toHaveProperty("round");
+    expect(personaUser).not.toHaveProperty("otherSpeeches");
+    const round1Preview = renderPreview(round1);
     expect(round1Preview.split(PERSONA_INSTRUCTION).length - 1).toBe(1);
     expect(round1Preview.split(SYNTHESIS_INSTRUCTION).length - 1).toBe(1);
     expect(round1Preview).toContain(JSON.stringify(round1Turn, null, 2));
 
-    const round2Preview = renderPreview({
-      round: 2,
-      card: card(),
-      category: "家电",
-      reason: "旧的坏了",
-      personas,
-      providerHost: "api.deepseek.com",
-      validatedSpeeches: speeches,
-    });
+    const round2 = { ...round1, round: 2, validatedSpeeches: speeches } as const;
+    const round2Preview = renderPreview(round2);
     expect(round2Preview.split(PERSONA_INSTRUCTION).length - 1).toBe(1);
     expect(round2Preview.split(SYNTHESIS_INSTRUCTION).length - 1).toBe(1);
-    expect(round2Preview).toContain(JSON.stringify(synthesisInput, null, 2));
+    const previewSynthesis = JSON.parse(round2Preview.split(SYNTHESIS_INSTRUCTION).at(-1)!);
+    expect(previewSynthesis).toEqual({
+      ...synthesisUser,
+      speeches: expect.stringContaining("本轮每位人物通过校验的发言"),
+      pushbackAvailable: expect.stringContaining("按本轮通过校验的发言计算"),
+    });
+    const replyTurn = personaTurnForRound(round2, family);
+    expect(await requestPersona(replyTurn, confirmedProvider)).toMatchObject({ personaId: family.id });
+    expect(JSON.parse(sentChat(personaRaw).messages[1]!.content)).toEqual(replyTurn);
     for (const persona of enabled) {
-      const turn = personaTurnPayload(
-        card(),
-        "家电",
-        "旧的坏了",
-        persona,
-        enabled,
-        2,
-        speeches.find((speech) => speech.personaId === persona.id)?.text ?? "",
-        speeches.filter((speech) => speech.personaId !== persona.id),
-      );
+      const turn = personaTurnForRound(round2, persona);
+      expect(turn.ownSpeech).toBe(speeches.find((speech) => speech.personaId === persona.id)?.text ?? "");
+      expect(turn.otherSpeeches).toEqual(speeches.filter((speech) => speech.personaId !== persona.id));
       expect(turn).not.toHaveProperty("instruction");
       expect(round2Preview).toContain(JSON.stringify(turn, null, 2));
     }
+  });
+
+  it.each(["persona", "synthesis"])("%s 只转发至已确认的主机并保留旧无头调用", async (operation) => {
+    const env = { DEEPSEEK_API_BASE: "https://original.invalid/api", DEEPSEEK_API_KEY: secret };
+    const persona = defaultPersonas()[0]!;
+    const shared = { factCard: card(), category: "家电", reason: "旧的坏了" };
+    const body = operation === "persona"
+      ? { ...shared, persona, round: 1 }
+      : { ...shared, personas: [persona], speeches: [] };
+    const output = operation === "persona"
+      ? { personaId: persona.id, points: ["再等等"] }
+      : { leaning: "unclear", reasons: [], risks: [], changeConditions: ["如果坏了就买"], disagreements: [] };
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _options?: RequestInit) => new Response(chatCompletion(output)));
+    const app = createApp({ env, fetchImpl });
+    const path = `/api/discussion/${operation}`;
+    const send = (confirmedHost?: string) => app.request(`http://127.0.0.1:4174${path}`,
+      request(path, body, confirmedHost === undefined ? undefined : { "X-Zhiguan-Provider-Host": confirmedHost }));
+
+    env.DEEPSEEK_API_BASE = "https://changed.invalid:8443/api";
+    const changed = await send("original.invalid");
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ error: "provider_changed", provider: { provider: "DeepSeek", host: "changed.invalid:8443", available: true } });
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    expect((await send("changed.invalid:8443")).status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledWith("https://changed.invalid:8443/api/chat/completions", expect.objectContaining({ redirect: "error" }));
+    expect((await send()).status).toBe(200);
+    expect(fetchImpl).toHaveBeenLastCalledWith("https://changed.invalid:8443/api/chat/completions", expect.objectContaining({ redirect: "follow" }));
+  });
+
+  it("客户端拒绝将其他人物的发言挂到本次请求的人物下", async () => {
+    const personas = defaultPersonas();
+    const turn = personaTurnForRound({ round: 1, card: card(), category: "家电", reason: "旧的坏了", personas }, personas[0]!);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ personaId: "partner", points: ["再看看"] }));
+    expect(await requestPersona(turn, { host: "mock.invalid", onChange: vi.fn() })).toBe("failed");
   });
 
   it("reads server files recursively and does not keep the discontinued deepseek-chat id", () => {

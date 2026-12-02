@@ -3,17 +3,8 @@ import { readFile, stat } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 
-import { createApp } from "./app";
-
-const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  "cache-control": "no-store",
-  "content-security-policy": "default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'sha256-HR6/MuuYfB8aijiNP5MPm3YOR8WqVmL7UkE3Q8OslTs='",
-  "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
-  "referrer-policy": "no-referrer",
-  "x-content-type-options": "nosniff",
-  "x-frame-options": "DENY",
-};
+import { createApp, MAX_REQUEST_BYTES } from "./app";
+import { STATIC_HEADERS } from "./static-headers";
 
 const FILE_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -27,7 +18,6 @@ const FILE_TYPES: Readonly<Record<string, string>> = {
 
 loadEnvFile(".env");
 
-const MAX_REQUEST_BYTES = 48_000;
 const port = 4174;
 const hostname = process.env.ZHIGUAN_BIND_HOST || "127.0.0.1";
 const app = createApp({
@@ -106,7 +96,7 @@ async function serveStatic(pathname: string, res: import("node:http").ServerResp
     if (!info.isFile()) throw new Error("not-file");
     const data = await readFile(target);
     res.statusCode = 200;
-    for (const [key, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(key, value);
+    for (const [key, value] of Object.entries(STATIC_HEADERS)) res.setHeader(key, value);
     res.setHeader("content-type", type);
     res.end(data);
   } catch {

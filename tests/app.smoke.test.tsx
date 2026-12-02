@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   App,
-  createExportJson,
-  DECISION_OPTIONS,
   inputErrorText,
   resultText,
-  updateAllEvidence,
   updateNumeric,
   updateWorkTimeMode,
   visibleResultsFor,
 } from "../src/app/App";
+import { confirmPurchaseInput } from "../src/app/purchase-evidence";
+import { createExportJson } from "../src/domain/purchase-snapshot";
+import { DECISION_OPTIONS } from "../src/domain/purchase-decision";
 import { calculateDecision, type CalculationOutput, type DecisionInput } from "../src/domain/calculation";
 
 const baseInput: DecisionInput = {
@@ -251,11 +251,14 @@ describe("App", () => {
       display: "-1000.00 元",
     });
     expect(exported.exported_at).toEqual(expect.any(String));
+    expect(Object.keys(exported).sort()).toEqual([
+      "currency", "decision", "exported_at", "format", "inputs", "period", "results",
+    ]);
   });
 
   it("keeps schedule estimates when the user clears the approximate-input checkbox", () => {
     const scheduled = updateWorkTimeMode(baseInput, "five-day");
-    const input = updateAllEvidence(updateAllEvidence(scheduled, "estimated"), "user-confirmed");
+    const input = confirmPurchaseInput(confirmPurchaseInput(scheduled, {}, true), {}, false);
     const output = calculateDecision(input);
     expect(output.workTime.workHours).toBe("173.333");
     expect(resultFor(output, "work-time-equivalent").evidenceStatus).toBe("estimated");

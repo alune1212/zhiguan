@@ -8,20 +8,12 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  areNumericValuesEquivalent,
-  assistEstimatesFromInput,
-  finalizeAssistInput,
-  type AssistEstimatedValues as AssistEstimateMap,
-} from "./assist-flow";
+import { confirmPurchaseInput, estimatesAfterEdit, estimatesFromInput } from "./purchase-evidence";
 import { downloadJson } from "./download";
 import {
-  CURRENCY,
-  PERIOD,
   calculateDecision,
   type CalculationOutput,
   type DecisionInput,
-  type EvidenceStatus,
   type InputErrorCode,
   type NumericField,
   type ResultId,
@@ -29,10 +21,11 @@ import {
   type WorkTimeBasis,
   type WorkTimeInput,
 } from "../domain/calculation";
+import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
 import {
   createPurchaseSnapshot,
   serializePurchaseSnapshot,
-  type PurchaseDecisionCode,
+  type PurchaseDecision,
   type PurchaseSnapshotV2,
 } from "../domain/purchase-snapshot";
 
@@ -132,98 +125,6 @@ export function updateWorkTimeMode(input: DecisionInput, mode: Exclude<WorkTimeI
   };
 }
 
-export function updateAllEvidence(input: DecisionInput, value: EvidenceStatus): DecisionInput {
-  return {
-    ...input,
-    evidence: {
-      income: value,
-      workHours: value,
-      fixedExpenses: value,
-      purchaseAmount: value,
-    },
-  };
-}
-
-export interface AssistEstimatedValues {
-  readonly income?: string | null;
-  readonly workHours?: string | null;
-  readonly fixedExpenses?: string | null;
-  readonly purchaseAmount?: string | null;
-}
-
-export function updateEvidencePreservingAssistEstimates(
-  input: DecisionInput,
-  value: EvidenceStatus,
-  estimatedValues: AssistEstimatedValues,
-): DecisionInput {
-  const next = updateAllEvidence(input, value);
-  if (value !== "user-confirmed") return next;
-  return {
-    ...next,
-    evidence: {
-      ...next.evidence,
-      income: estimatedValues.income != null && input.income === estimatedValues.income ? "estimated" : next.evidence.income,
-      workHours: estimatedValues.workHours != null && input.workHours === estimatedValues.workHours ? "estimated" : next.evidence.workHours,
-      fixedExpenses: estimatedValues.fixedExpenses != null && input.fixedExpenses === estimatedValues.fixedExpenses ? "estimated" : next.evidence.fixedExpenses,
-      purchaseAmount: estimatedValues.purchaseAmount != null && input.purchaseAmount === estimatedValues.purchaseAmount ? "estimated" : next.evidence.purchaseAmount,
-    },
-  };
-}
-
-export interface DecisionForm {
-  readonly code: PurchaseDecisionCode | "";
-  readonly rationale: string;
-  readonly reviewCondition: string;
-}
-
-export const DECISION_OPTIONS: readonly { readonly code: PurchaseDecisionCode; readonly label: string }[] = [
-  { code: "buy", label: "现在买" },
-  { code: "wait", label: "再等等" },
-  { code: "adjust-conditions", label: "换个条件再看" },
-  { code: "do-not-buy", label: "这次不买" },
-  { code: "undecided", label: "还没想好" },
-];
-
-export function createExportJson(input: DecisionInput, output: CalculationOutput, decision: DecisionForm): string {
-  const payload = {
-    format: "zhiguan-purchase-decision@1",
-    exported_at: new Date().toISOString(),
-    currency: CURRENCY,
-    period: PERIOD,
-    inputs: {
-      income: input.income,
-      work_hours: output.workTime.workHours,
-      work_time_basis: output.workTime.basis,
-      fixed_expenses: input.fixedExpenses,
-      purchase_amount: input.purchaseAmount,
-      tax_basis: input.taxBasis || null,
-      fixed_cost_coverage: input.fixedCostCoverage || null,
-      purchase_included: input.purchaseIncluded || null,
-      value_expectation: input.valueExpectation,
-      evidence: { ...input.evidence, workHours: output.workTime.evidence },
-    },
-    results: output.results.map((item) => ({
-      id: item.id,
-      label: item.label,
-      availability: item.availability,
-      evidence_status: item.evidenceStatus,
-      exact: item.exact,
-      display: item.display,
-      unit: item.unit,
-      formula: item.formula,
-      dependencies: item.dependencyFieldIds,
-      reasons: item.reasonCodes,
-      source: item.source,
-    })),
-    decision: {
-      code: decision.code || null,
-      rationale: decision.rationale || null,
-      review_condition: decision.reviewCondition || null,
-    },
-  };
-  return `${JSON.stringify(payload, null, 2)}\n`;
-}
-
 export interface AppProps {
   readonly initialInput?: DecisionInput;
   readonly comparisonMonth?: string;
@@ -231,7 +132,6 @@ export interface AppProps {
   readonly onBack?: () => void;
   readonly onFavorite?: (snapshot: PurchaseSnapshotV2) => Promise<void>;
   readonly onAdoptMonth?: (month: string, draft: DecisionInput) => void;
-  readonly fromSavedProfile?: boolean;
 }
 
 export function monthInTimeZone(date: Date, timeZone: string): string {
@@ -491,16 +391,14 @@ export function App({
   onBack,
   onFavorite,
   onAdoptMonth,
-  fromSavedProfile = true,
 }: AppProps) {
   const initialCalendar = initialInput?.workTime?.mode === "calendar" ? initialInput.workTime : undefined;
   const [selectedTimeZone] = useState(() => timeZone ?? initialCalendar?.timeZone ?? localTimeZone());
   const [selectedMonth] = useState(() => comparisonMonth ?? initialCalendar?.comparisonMonth ?? monthInTimeZone(new Date(), selectedTimeZone));
   const [input, setInput] = useState<DecisionInput>(() => initialInput ?? EMPTY_INPUT);
   const [submittedInput, setSubmittedInput] = useState<DecisionInput | null>(null);
-  const [decision, setDecision] = useState<DecisionForm>({ code: "", rationale: "", reviewCondition: "" });
-  const [assistEstimatedValues, setAssistEstimatedValues] = useState<AssistEstimateMap>(() => assistEstimatesFromInput(initialInput ?? EMPTY_INPUT));
-  const [manualMode, setManualMode] = useState(true);
+  const [decision, setDecision] = useState<PurchaseDecision>({ code: "", rationale: "", reviewCondition: "" });
+  const [estimatedValues, setEstimatedValues] = useState(() => estimatesFromInput(initialInput ?? EMPTY_INPUT));
   const [marginRequested, setMarginRequested] = useState(false);
   const [approximateInput, setApproximateInput] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -521,15 +419,14 @@ export function App({
     setInput(initialInput ?? EMPTY_INPUT);
     setSubmittedInput(null);
     setDecision({ code: "", rationale: "", reviewCondition: "" });
-    setAssistEstimatedValues(assistEstimatesFromInput(initialInput ?? EMPTY_INPUT));
-    setManualMode(true);
+    setEstimatedValues(estimatesFromInput(initialInput ?? EMPTY_INPUT));
     setMarginRequested(false);
     setApproximateInput(false);
     setDraftNotice(null);
     setFavoriteState("idle");
   };
 
-  const updateDraft = (next: DecisionInput, nextEstimates: AssistEstimateMap = assistEstimatedValues) => {
+  const updateDraft = (next: DecisionInput, nextEstimates = estimatedValues) => {
     const workTimeUnchanged = (next.workTime && input.workTime)
       ? JSON.stringify(next.workTime) === JSON.stringify(input.workTime)
       : next.workTime === input.workTime;
@@ -546,14 +443,11 @@ export function App({
       && next.evidence.workHours === input.evidence.workHours
       && next.evidence.fixedExpenses === input.evidence.fixedExpenses
       && next.evidence.purchaseAmount === input.evidence.purchaseAmount
-      && nextEstimates.income === assistEstimatedValues.income
-      && nextEstimates.workHours === assistEstimatedValues.workHours
-      && nextEstimates.fixedExpenses === assistEstimatedValues.fixedExpenses
-      && nextEstimates.purchaseAmount === assistEstimatedValues.purchaseAmount) return;
+      && nextEstimates === estimatedValues) return;
     const hadResultOrDecision = calculated || Boolean(decision.code || decision.rationale || decision.reviewCondition);
     favoriteRequestId.current += 1;
     setInput(next);
-    setAssistEstimatedValues(nextEstimates);
+    setEstimatedValues(nextEstimates);
     setSubmittedInput(null);
     setDecision({ code: "", rationale: "", reviewCondition: "" });
     setFavoriteState("idle");
@@ -561,21 +455,16 @@ export function App({
   };
 
   const manualUpdate = (next: DecisionInput, changedNumeric?: NumericField) => {
-    const nextEstimates = { ...assistEstimatedValues };
-    if (changedNumeric) {
-      const existingEstimate = nextEstimates[changedNumeric];
-      nextEstimates[changedNumeric] = existingEstimate === input[changedNumeric]
-        && areNumericValuesEquivalent(changedNumeric, input[changedNumeric], next[changedNumeric])
-        ? next[changedNumeric]
-        : null;
-    }
+    const nextEstimates = changedNumeric
+      ? estimatesAfterEdit(estimatedValues, changedNumeric, next[changedNumeric])
+      : estimatedValues;
     updateDraft(next, nextEstimates);
   };
 
   const changeApproximatePreference = (value: boolean) => {
     if (value === approximateInput) return;
     setApproximateInput(value);
-    if (calculated) updateDraft(finalizeAssistInput(input, assistEstimatedValues, value), assistEstimatedValues);
+    if (calculated) updateDraft(confirmPurchaseInput(input, estimatedValues, value), estimatedValues);
   };
 
   const updateNumericField = (field: NumericInputField, value: string) => {
@@ -583,14 +472,13 @@ export function App({
     manualUpdate(next, field === "workDaysPerWeek" || field === "workHoursPerDay" ? undefined : field);
   };
 
-  const confirmInput = (draft: DecisionInput = input, estimates: AssistEstimateMap = assistEstimatedValues) => {
-    if (isCalendarStale(draft, selectedMonth, selectedTimeZone)) {
+  const confirmInput = () => {
+    if (isCalendarStale(input, selectedMonth, selectedTimeZone)) {
       setDraftNotice("当前已进入新月份，这份草稿按旧月计算。请先采用新月份再确认。");
       return;
     }
-    const confirmed = finalizeAssistInput(draft, estimates, approximateInput);
+    const confirmed = confirmPurchaseInput(input, estimatedValues, approximateInput);
     setInput(confirmed);
-    setAssistEstimatedValues(estimates);
     setSubmittedInput(confirmed);
     setDraftNotice(null);
   };
@@ -646,7 +534,7 @@ export function App({
     || input.evidence.fixedExpenses === "estimated"
     || input.evidence.purchaseAmount === "estimated"
     || output.workTime.basis.mode === "monthly" && input.evidence.workHours === "estimated";
-  const hasAssistEstimates = Object.values(assistEstimatedValues).some((value) => value !== null);
+  const hasInheritedEstimates = Object.keys(estimatedValues).length > 0;
   const workTimeMode = input.workTime?.mode ?? "monthly";
   const hasScheduleFieldError = Boolean(visibleErrors.workDaysPerWeek || visibleErrors.workHoursPerDay);
   const monthNoticeVisible = isCalendarStale(input, selectedMonth, selectedTimeZone);
@@ -654,20 +542,20 @@ export function App({
   return (
     <main className="app-shell">
       <header className="topbar">
-        {onBack ? <Button variant="ghost" type="button" onClick={onBack}>{fromSavedProfile ? "返回收入资料" : "返回收藏"}</Button> : <a className="brand" href="#page-title">值观</a>}
+        {onBack ? <Button variant="ghost" type="button" onClick={onBack}>返回收入资料</Button> : <a className="brand" href="#page-title">值观</a>}
         <Button variant="ghost" type="button" onClick={clear}>清空重填</Button>
       </header>
 
       <section className="intro" aria-labelledby="page-title">
         <h1 id="page-title" tabIndex={-1}>这次购买要花多少工作时间？</h1>
-        <p>{initialInput ? fromSavedProfile ? "月收入和本月作息沿用已保存资料。这一页只手动计算工作时间。价格和类别的一句话识别在「讨论这笔购买」。" : "已从旧收藏开启新草稿。请重新确认收入和工作时间；原收藏不会变化。" : "填写收入、工作时间和购买价格，计算这笔钱相当于多少工作时间。"}</p>
+        <p>{initialInput ? "月收入和本月作息沿用已保存资料。这一页只手动计算工作时间。价格和类别的一句话识别在「讨论这笔购买」。" : "填写收入、工作时间和购买价格，计算这笔钱相当于多少工作时间。"}</p>
       </section>
 
       {initialInput ? (
-        <p className="field-hint purchase-profile-context">{fromSavedProfile ? "沿用每月到手收入" : "旧收藏中的月收入"} {input.income || "—"} 元 · {selectedMonth} {input.workTime?.mode === "unselected" ? "工作时间待确认" : "作息估算"} · {selectedTimeZone}</p>
+        <p className="field-hint purchase-profile-context">沿用每月到手收入 {input.income || "—"} 元 · {selectedMonth} {input.workTime?.mode === "unselected" ? "工作时间待确认" : "作息估算"} · {selectedTimeZone}</p>
       ) : null}
 
-      {manualMode ? <form className="card form" onSubmit={submit} noValidate autoComplete="off">
+      <form className="card form" onSubmit={submit} noValidate autoComplete="off">
         <div className="section-heading">
           <h2>算一笔购买</h2>
           <p>收入和作息只用于这次计算，不会写回已保存资料；金额单位为人民币。</p>
@@ -745,10 +633,10 @@ export function App({
             </fieldset>
 
             <div className="check-row">
-              <Checkbox id="purchase-approximate" checked={approximateInput} aria-describedby={hasAssistEstimates ? "assist-estimate-hint" : undefined} onCheckedChange={(checked) => changeApproximatePreference(checked === true)} />
+              <Checkbox id="purchase-approximate" checked={approximateInput} aria-describedby={hasInheritedEstimates ? "purchase-estimate-hint" : undefined} onCheckedChange={(checked) => changeApproximatePreference(checked === true)} />
               <label htmlFor="purchase-approximate">我填写的数字里有大概数</label>
             </div>
-            {hasAssistEstimates ? <p className="field-hint" id="assist-estimate-hint">辅助整理逐项识别的大概数仍按估算；填写更准确的数值后可重新确认。</p> : null}
+            {hasInheritedEstimates ? <p className="field-hint" id="purchase-estimate-hint">原有逐项标记的大概数仍按估算；填写更准确的数值后可重新确认。</p> : null}
           </div>
         </details>
 
@@ -794,7 +682,7 @@ export function App({
         </details>
 
         <Button type="submit">确认并查看结果</Button>
-      </form> : null}
+      </form>
 
       {draftNotice ? <p className="draft-notice" role="status">{draftNotice}</p> : null}
 
@@ -857,7 +745,7 @@ export function App({
       ) : null}
 
       <footer className="footer">
-        <p>购买试算留在本地；主动保存的收入资料与收藏只保存在此浏览器，清除浏览器数据可能丢失。未收藏的购买草稿与对话在离开或刷新后不保留。{fromSavedProfile ? "导出、恢复或删除资料，请返回收入资料，展开“调整收入与作息”中的“备份与删除”。" : "导出、恢复或删除资料，请返回收藏，再点左上角“值观”进入基础设置。"}</p>
+        <p>购买试算留在本地；主动保存的收入资料与收藏只保存在此浏览器，清除浏览器数据可能丢失。未收藏的购买草稿在离开或刷新后不保留。导出、恢复或删除资料，请返回收入资料，展开“调整收入与作息”中的“备份与删除”。</p>
         <p>这一页的计算留在本地，不调用模型。一句话识别在「讨论这笔购买」，由 DeepSeek 处理，确认前不会发送。清空重填不会删除已保存的收入资料。</p>
       </footer>
     </main>

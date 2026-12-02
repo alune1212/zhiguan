@@ -7,7 +7,7 @@ import {
   defaultPersonas,
   personaProblems,
 } from "../src/domain/personas";
-import { buildFactCard, isFactCard, type FactCard } from "../src/domain/fact-card";
+import { buildFactCard, factCardForModel, isFactCard, type FactCard } from "../src/domain/fact-card";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
 import {
   checkSentence,
@@ -40,7 +40,7 @@ import {
   withUpdatedDecision,
   type DiscussionRecord,
 } from "../src/domain/discussion-store";
-import { LOCAL_DATA_STORAGE_KEY, commitLocalData, parseLocalBackup, readLocalData } from "../src/domain/local-data";
+import { LOCAL_DATA_STORAGE_KEY, commitLocalData, readLocalData } from "../src/domain/local-data";
 import { createPortableBackup, parsePortableBackup } from "../src/domain/portable-backup";
 
 const now = new Date("2026-09-23T01:00:00.000Z");
@@ -96,6 +96,36 @@ describe("purchase fact card", () => {
     expect(serialized).not.toContain("todayIncome");
     expect(serialized).not.toContain("perSecond");
     expect(isFactCard(card)).toBe(true);
+  });
+
+  it("外发只复制公开字段，并保留原有顺序、必选性和展示数字的引用顺序", () => {
+    const card = cardFor({
+      frequency: { count: "2.5", period: "week", evidence: "estimated" },
+      holdingDays: { days: "365", evidence: "user-confirmed" },
+      emergencyFund: { amount: "500", evidence: "estimated" },
+      otherSavings: { amount: "900", evidence: "estimated" },
+    });
+    const keys = [
+      "monthlyIncome", "hourlyIncome", "workdayIncome", "workTimeEquivalent", "availableMargin",
+      "purchaseAfterMargin", "perUseCost", "holdingDailyCost", "emergencyFund", "otherSavings",
+      "purchasePrice", "frequencyCount", "holdingDays",
+    ] as const;
+    const optional = new Set<string>(["emergencyFund", "otherSavings", "frequencyCount", "holdingDays"]);
+    const extended = {
+      ...card, extra: true,
+      purchasePrice: { ...card.purchasePrice, extra: true, exact: { ...card.purchasePrice.exact!, extra: true } },
+    };
+    const projected = factCardForModel(extended);
+    expect(Object.keys(projected)).toEqual(["format", "currency", "ruleset", "comparisonMonth", "timeZone", ...keys, "citations"]);
+    expect(projected).toEqual(card);
+    expect(projected.citations).toEqual([...new Set(keys.map((key) => card[key]?.display).filter(Boolean))]);
+    expect(isFactCard(null)).toBe(false);
+    for (const key of keys) {
+      const missing = { ...card };
+      Reflect.deleteProperty(missing, key);
+      expect(isFactCard(missing)).toBe(optional.has(key));
+      expect(isFactCard({ ...card, [key]: [] })).toBe(false);
+    }
   });
 
   it("keeps missing margin, holding days, emergency fund and other savings distinct", () => {
@@ -394,7 +424,7 @@ describe("discussion payloads", () => {
     expect(PERSONA_INSTRUCTION).toContain("不要把被挡下的句子写回来");
   });
 
-  it("shows pushbackAvailable in the synthesis preview", () => {
+  it("上一轮有反对意见时，综合预览仍然等待本轮的发言", () => {
     const personas = defaultPersonas();
     const family = personas[0]!;
     const future = personas.find((persona) => persona.id === "future-self")!;
@@ -416,14 +446,14 @@ describe("discussion payloads", () => {
       validatedSpeeches: [{ personaId: family.id, name: family.name, text: "旧的坏了" }],
     });
     const round1 = renderPreview({ ...base, round: 1 });
-    expect(withPushback).toContain('"pushbackAvailable": true');
-    expect(withoutPushback).toContain('"pushbackAvailable": false');
-    expect(round1).toContain('"pushbackAvailable":');
+    for (const preview of [withPushback, withoutPushback, round1]) {
+      expect(preview).toContain('"pushbackAvailable": "综合发出时按本轮通过校验的发言计算');
+    }
     const sent = synthesisPayload(base.card, "家电", "旧的坏了", personas, [
       { personaId: future.id, name: future.name, text: "先看工时" },
     ]);
     expect(sent.pushbackAvailable).toBe(true);
-    expect(withPushback).toContain(JSON.stringify(sent, null, 2));
+    expect(synthesisPayload(base.card, "家电", "旧的坏了", personas, []).pushbackAvailable).toBe(false);
   });
 });
 
@@ -489,7 +519,7 @@ describe("discussion storage and old backups", () => {
     expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toContain("zhiguan-discussions@1");
     expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).not.toContain("zhiguan-discussions@1");
     const incomeRaw = storage.getItem(LOCAL_DATA_STORAGE_KEY) ?? "";
-    expect(parseLocalBackup(incomeRaw).status).toBe("valid");
+    expect(parsePortableBackup(incomeRaw)).toMatchObject({ status: "valid", kind: "v1" });
 
     const removed = await deleteDiscussion("discussion-1", saved.status === "saved" ? saved.document.revision : null);
     expect(removed.status).toBe("saved");
@@ -515,7 +545,6 @@ describe("discussion storage and old backups", () => {
     if (first.status !== "saved") throw new Error("discussion");
     vi.stubGlobal("crypto", { randomUUID: () => "revision-2" });
     const backup = JSON.parse(JSON.stringify({ ...savedProfile.document, exported_at: "2026-09-23T02:00:00.000Z" })) as unknown;
-    expect(parseLocalBackup(JSON.stringify(backup)).status).toBe("valid");
     const portable = parsePortableBackup(JSON.stringify(backup));
     expect(portable.status).toBe("valid");
     if (portable.status === "valid") expect(portable.kind).toBe("v1");
@@ -524,7 +553,6 @@ describe("discussion storage and old backups", () => {
     const exported = createPortableBackup(savedProfile.document, first.document, new Date("2026-09-23T02:00:00.000Z"));
     const parsed = parsePortableBackup(exported);
     expect(parsed).toMatchObject({ status: "valid", kind: "v2" });
-    expect(parseLocalBackup(exported)).toEqual({ status: "invalid", reason: "unsupported-version" });
     expect(exported).not.toContain(secret);
   });
 

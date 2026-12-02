@@ -1,5 +1,7 @@
 # local-profile-and-favorites Specification
 
+> 本文描述收入资料和收藏。新版备份另包含人物与讨论，旧版导入只替换资料与收藏。当前讨论流程见 [PRD-0004](../../../docs/product/prd/PRD-0004-purchase-council.md)，外发与保存见 [ADR-0009](../../../docs/adr/ADR-0009-llm-purchase-discussion.md)。
+
 ## Purpose
 
 允许用户在同一浏览器持续复用稳定收入资料，并主动保留购买时的计算依据；通过清晰的本地保存、备份恢复和删除行为降低重填负担，同时避免资料变化或失败操作破坏已有记录。

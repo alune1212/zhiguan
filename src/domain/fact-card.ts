@@ -1,4 +1,6 @@
+import { isRecord } from "./json-values";
 import {
+  CURRENCY,
   calculateDecision,
   exactValueFromRatio,
   formatRational,
@@ -8,8 +10,7 @@ import {
   type ExactValue,
   type EvidenceStatus,
 } from "./calculation";
-import { calculateIncome, validateProfile, type IncomeProfile } from "./income";
-import { PURCHASE_RULESET_VERSION } from "./purchase-snapshot";
+import { calculateIncome, PURCHASE_RULESET_VERSION, validateProfile, type IncomeProfile } from "./income";
 import type { Persona } from "./personas";
 
 export const FACT_CARD_FORMAT = "zhiguan-purchase-fact-card@1" as const;
@@ -25,25 +26,32 @@ export interface FactField {
   readonly reason: string | null;
 }
 
-export interface FactCard {
+export const FACT_FIELDS = [
+  { key: "monthlyIncome", label: "月收入", required: true },
+  { key: "hourlyIncome", label: "每小时收入", required: true },
+  { key: "workdayIncome", label: "一个工作日的收入", required: true },
+  { key: "workTimeEquivalent", label: "工时等价", required: true },
+  { key: "availableMargin", label: "本月可用金额", required: true },
+  { key: "purchaseAfterMargin", label: "买完后本月还剩", required: true },
+  { key: "perUseCost", label: "单次使用成本", required: true },
+  { key: "holdingDailyCost", label: "持有日成本", required: true },
+  { key: "emergencyFund", label: "应急金", required: false },
+  { key: "otherSavings", label: "其他存款", required: false },
+  { key: "purchasePrice", label: "购买价格", required: true },
+  { key: "frequencyCount", label: "使用次数", required: false },
+  { key: "holdingDays", label: "预计持有天数", required: false },
+] as const;
+
+type FieldDefinition = (typeof FACT_FIELDS)[number];
+type FieldKeys<Required extends boolean> = Extract<FieldDefinition, { required: Required }>["key"];
+type FactValues = Readonly<Record<FieldKeys<true>, FactField>> & Readonly<Partial<Record<FieldKeys<false>, FactField>>>;
+
+export interface FactCard extends FactValues {
   readonly format: typeof FACT_CARD_FORMAT;
-  readonly currency: "CNY";
+  readonly currency: typeof CURRENCY;
   readonly ruleset: typeof PURCHASE_RULESET_VERSION;
   readonly comparisonMonth: string | null;
   readonly timeZone: string;
-  readonly monthlyIncome: FactField;
-  readonly hourlyIncome: FactField;
-  readonly workdayIncome: FactField;
-  readonly workTimeEquivalent: FactField;
-  readonly availableMargin: FactField;
-  readonly purchaseAfterMargin: FactField;
-  readonly perUseCost: FactField;
-  readonly holdingDailyCost: FactField;
-  readonly emergencyFund?: FactField;
-  readonly otherSavings?: FactField;
-  readonly purchasePrice: FactField;
-  readonly frequencyCount?: FactField;
-  readonly holdingDays?: FactField;
   readonly citations: readonly string[];
 }
 
@@ -152,57 +160,58 @@ export function buildFactCard(request: FactCardRequest): FactCardResult {
 
   const emergency = optionalMoney(request.emergencyFund, "本页填写的应急金，不与其他存款合并");
   const savings = optionalMoney(request.otherSavings, "本页填写的其他存款，不与应急金合并");
+  const fields: FactValues = {
+    monthlyIncome: monthly,
+    hourlyIncome: hourly,
+    workdayIncome: workday,
+    workTimeEquivalent: workTime,
+    availableMargin,
+    purchaseAfterMargin,
+    perUseCost,
+    holdingDailyCost,
+    ...(emergency === "omit" ? {} : { emergencyFund: emergency }),
+    ...(savings === "omit" ? {} : { otherSavings: savings }),
+    purchasePrice: priceField,
+    ...(frequency ? { frequencyCount: frequency } : {}),
+    ...(holding ? { holdingDays: holding } : {}),
+  };
   const citations: string[] = [];
-  for (const item of [monthly, hourly, workday, workTime, availableMargin, purchaseAfterMargin, perUseCost, holdingDailyCost, emergency, savings, priceField, frequency, holding]) {
-    if (item && item !== "omit" && item.display) addCitation(citations, item.display);
+  for (const { key } of FACT_FIELDS) {
+    const display = fields[key]?.display;
+    if (display) addCitation(citations, display);
   }
 
   return {
     ok: true,
     card: {
       format: FACT_CARD_FORMAT,
-      currency: "CNY",
+      currency: CURRENCY,
       ruleset: PURCHASE_RULESET_VERSION,
       comparisonMonth: income.comparisonMonth,
       timeZone: profileCheck.value.timeZone,
-      monthlyIncome: monthly,
-      hourlyIncome: hourly,
-      workdayIncome: workday,
-      workTimeEquivalent: workTime,
-      availableMargin,
-      purchaseAfterMargin,
-      perUseCost,
-      holdingDailyCost,
-      ...(emergency === "omit" ? {} : { emergencyFund: emergency }),
-      ...(savings === "omit" ? {} : { otherSavings: savings }),
-      purchasePrice: priceField,
-      ...(frequency ? { frequencyCount: frequency } : {}),
-      ...(holding ? { holdingDays: holding } : {}),
+      ...fields,
       citations,
     },
   };
 }
 
 export function factCardForModel(card: FactCard): FactCard {
+  const fields: Partial<Record<FieldDefinition["key"], FactField>> = {};
+  for (const field of FACT_FIELDS) {
+    if (field.required) {
+      fields[field.key] = publicField(card[field.key]);
+    } else {
+      const value = card[field.key];
+      if (value) fields[field.key] = publicField(value);
+    }
+  }
   return {
     format: card.format,
     currency: card.currency,
     ruleset: card.ruleset,
     comparisonMonth: card.comparisonMonth,
     timeZone: card.timeZone,
-    monthlyIncome: publicField(card.monthlyIncome),
-    hourlyIncome: publicField(card.hourlyIncome),
-    workdayIncome: publicField(card.workdayIncome),
-    workTimeEquivalent: publicField(card.workTimeEquivalent),
-    availableMargin: publicField(card.availableMargin),
-    purchaseAfterMargin: publicField(card.purchaseAfterMargin),
-    perUseCost: publicField(card.perUseCost),
-    holdingDailyCost: publicField(card.holdingDailyCost),
-    ...(card.emergencyFund ? { emergencyFund: publicField(card.emergencyFund) } : {}),
-    ...(card.otherSavings ? { otherSavings: publicField(card.otherSavings) } : {}),
-    purchasePrice: publicField(card.purchasePrice),
-    ...(card.frequencyCount ? { frequencyCount: publicField(card.frequencyCount) } : {}),
-    ...(card.holdingDays ? { holdingDays: publicField(card.holdingDays) } : {}),
+    ...fields as FactValues,
     citations: [...card.citations],
   };
 }
@@ -343,30 +352,15 @@ function addCitation(citations: string[], display: string): void {
 }
 
 const FACT_EVIDENCE = ["user-confirmed", "estimated", "forecast", "insufficient-data"] as const;
-const REQUIRED_FACT_FIELDS = [
-  "monthlyIncome",
-  "hourlyIncome",
-  "workdayIncome",
-  "workTimeEquivalent",
-  "availableMargin",
-  "purchaseAfterMargin",
-  "perUseCost",
-  "holdingDailyCost",
-  "purchasePrice",
-] as const;
-const OPTIONAL_FACT_FIELDS = ["emergencyFund", "otherSavings", "frequencyCount", "holdingDays"] as const;
 const FORBIDDEN_FACT_KEYS = ["perSecondIncome", "todayIncome", "todayElapsed", "perSecond", "holdingSuggestion", "suggestion"] as const;
 
 export function isFactCard(value: unknown): value is FactCard {
-  if (!isRecord(value) || value.format !== FACT_CARD_FORMAT || value.currency !== "CNY" || value.ruleset !== PURCHASE_RULESET_VERSION) return false;
+  if (!isRecord(value) || value.format !== FACT_CARD_FORMAT || value.currency !== CURRENCY || value.ruleset !== PURCHASE_RULESET_VERSION) return false;
   if (FORBIDDEN_FACT_KEYS.some((key) => Object.hasOwn(value, key))) return false;
   if (!Array.isArray(value.citations) || value.citations.length > 64 || value.citations.some((item) => typeof item !== "string" || item.length > 64)) return false;
   if (typeof value.timeZone !== "string" || (value.comparisonMonth !== null && typeof value.comparisonMonth !== "string")) return false;
-  for (const key of REQUIRED_FACT_FIELDS) {
-    if (!isFactField(value[key])) return false;
-  }
-  for (const key of OPTIONAL_FACT_FIELDS) {
-    if (Object.hasOwn(value, key) && !isFactField(value[key])) return false;
+  for (const { key, required } of FACT_FIELDS) {
+    if ((required || Object.hasOwn(value, key)) && !isFactField(value[key])) return false;
   }
   return true;
 }
@@ -382,8 +376,4 @@ function isFactField(value: unknown): value is FactField {
     && typeof value.exact.numerator === "string"
     && typeof value.exact.denominator === "string"
     && typeof value.exact.decimal === "string";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

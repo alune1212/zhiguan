@@ -4,11 +4,14 @@ import {
   MAX_INCOME_EXCEPTIONS,
   MAX_INCOME_PERIODS,
   calculateIncome,
+  calculateIncomeForMonth,
   defaultProfile,
   validateProfile,
   validateWorkTimeBasis,
   type IncomeProfile,
 } from "../src/domain/income";
+
+import { dailyPlannedMinutes } from "../src/domain/work-schedule";
 
 function profile(overrides: Partial<IncomeProfile> = {}): IncomeProfile {
   return {
@@ -96,6 +99,22 @@ describe("income profile", () => {
     expect(validateWorkTimeBasis(value)).toBe(false);
   });
 
+  it("快照作息与收入资料共用校验规则，单独作息无需收入或更新时间", () => {
+    const { income, updatedAt, ...schedule } = profile();
+    expect(validateWorkTimeBasis(schedule)).toBe(true);
+    expect(validateProfile(schedule)).toMatchObject({
+      ok: false, issues: [{ field: "income" }, { field: "updatedAt" }],
+    });
+    expect(validateWorkTimeBasis({ ...schedule, scheduleSource: "unknown" })).toBe(false);
+    expect(validateProfile({ ...schedule, income, updatedAt }).ok).toBe(true);
+  });
+
+  it("每天时长使用同一时间解析，可汇总跨午夜时段并识别未填完的时间", () => {
+    expect(dailyPlannedMinutes([{ start: "22:15", end: "01:30", endDayOffset: 1 }])).toBe(195);
+    expect(dailyPlannedMinutes([{ start: "", end: "01:30", endDayOffset: 1 }])).toBeNull();
+    expect(dailyPlannedMinutes([])).toBeNull();
+  });
+
   it("defaults to five weekdays and eight working hours", () => {
     const value = defaultProfile(new Date("2026-01-01T00:00:00.000Z"), "Asia/Shanghai");
     expect(value).toMatchObject({
@@ -134,6 +153,20 @@ describe("income profile", () => {
 });
 
 describe("calendar-based income calculation", () => {
+  it.each(["Pacific/Kiritimati", "Pacific/Pago_Pago"])("按月比较在 %s 使用完整的所选月份", (timeZone) => {
+    const saved = profile({ timeZone });
+    const result = calculateIncomeForMonth(saved, "2026-02");
+    expect(result.comparisonMonth).toBe("2026-02");
+    expect(result.totalWorkSeconds).toBe("576000");
+    expect(result.workTimeInput?.comparisonMonth).toBe("2026-02");
+  });
+
+  it.each(["2026-99", "0000-02", "+002026-02"])("月份 %s 无效时不会改算另一个月", (month) => {
+    expect(calculateIncomeForMonth(profile(), month)).toMatchObject({
+      status: "insufficient-data", comparisonMonth: null, workTimeInput: null,
+    });
+  });
+
   it("reuses prepared intervals for live ticks while applying a changed salary", () => {
     const formatSpy = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
     try {

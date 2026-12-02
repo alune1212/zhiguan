@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/domain/**/*"],
+  "exclude": [
+    "src/domain/local-storage.ts",
+    "src/domain/local-data.ts",
+    "src/domain/discussion-store.ts",
+    "src/domain/portable-backup.ts"
+  ]
+}

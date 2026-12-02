@@ -5,9 +5,10 @@ import { calculateDecision, type DecisionInput } from "../src/domain/calculation
 import { calculateIncome, defaultProfile } from "../src/domain/income";
 import { LOCAL_DATA_FORMAT, type FavoriteSnapshot, type LocalDataReadResult } from "../src/domain/local-data";
 import { createPurchaseSnapshot } from "../src/domain/purchase-snapshot";
-import { assistEstimatesFromInput, finalizeAssistInput } from "../src/app/assist-flow";
+import { estimatesFromInput, confirmPurchaseInput } from "../src/app/purchase-evidence";
 import { App as PurchaseWorkbench } from "../src/app/App";
-import { FavoriteCard, favoriteRecalculationInput, homeScreen, IncomeApp, isSuccessfulLocalDataRead, rateDisplay } from "../src/app/IncomeApp";
+import { FavoriteCard, favoriteRecalculationInput, IncomeApp, isSuccessfulLocalDataRead } from "../src/app/IncomeApp";
+import { rateDisplay } from "../src/app/IncomeDashboard";
 
 const favoriteInput: DecisionInput = {
   income: "8000",
@@ -58,8 +59,6 @@ describe("IncomeApp first use", () => {
     expect(html).not.toContain('name="purchaseAmount"');
     expect(html).not.toContain('name="fixedExpenses"');
     expect(html).not.toContain("整理这句话");
-    expect(homeScreen(false)).toBe("setup");
-    expect(homeScreen(true)).toBe("discussion");
   });
 
   it("keeps small positive per-second rates visible without implying zero", () => {
@@ -95,6 +94,19 @@ describe("IncomeApp favorites and reload guards", () => {
     });
   });
 
+  it("用当前税后收入重算缺少税基的收藏，并要求重新选择不完整的自定义工时", () => {
+    const snapshot = favoriteSnapshot({
+      ...favoriteInput,
+      taxBasis: "",
+      workTime: { mode: "custom", daysPerWeek: "", hoursPerDay: "8" },
+    });
+    expect(favoriteRecalculationInput(snapshot, { ...defaultProfile(), income: "9000" }, null)).toMatchObject({
+      taxBasis: "after-tax",
+      workTime: { mode: "unselected" },
+      evidence: { workHours: "" },
+    });
+  });
+
   it("keeps estimated favorite inputs estimated when the purchase page is reopened", () => {
     const snapshot = favoriteSnapshot({
       ...favoriteInput,
@@ -108,16 +120,16 @@ describe("IncomeApp favorites and reload guards", () => {
     });
     const profile = { ...defaultProfile(), income: "9000" };
     const draft = favoriteRecalculationInput(snapshot, profile, null)!;
-    const estimates = assistEstimatesFromInput(draft);
+    const estimates = estimatesFromInput(draft);
 
-    expect(finalizeAssistInput(draft, estimates, false).evidence).toMatchObject({
+    expect(confirmPurchaseInput(draft, estimates, false).evidence).toMatchObject({
       income: "user-confirmed",
       workHours: "estimated",
       fixedExpenses: "estimated",
       purchaseAmount: "estimated",
     });
     const html = renderToStaticMarkup(<PurchaseWorkbench initialInput={draft} timeZone="Asia/Shanghai" />);
-    expect(html).toContain("辅助整理逐项识别的大概数仍按估算");
+    expect(html).toContain("原有逐项标记的大概数仍按估算");
   });
 
   it("does not reuse a saved calendar when the current schedule has no working time", () => {
