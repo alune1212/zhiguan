@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CATEGORY_MAX, CATEGORY_SUGGESTIONS, holdingSuggestionFor, REASON_MAX } from "../domain/categories";
 import { parseAmount } from "../domain/calculation";
@@ -402,7 +404,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="parse-heading">用一句话说明</h2>
         <p>可以跳过。识别会把这一句话发给 DeepSeek（{provider?.host ?? "api.deepseek.com"}）。不会发送收入资料，也不会生成购买建议。</p>
         <label htmlFor="purchase-sentence">想买什么、多少钱、什么类别</label>
-        <textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => {
+        <Textarea id="purchase-sentence" rows={3} value={draft.sentence} onChange={(event) => {
           parsing.current?.abort();
           setParseNotice(null);
           updateDraft({ sentence: event.currentTarget.value });
@@ -415,7 +417,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <h2 id="purchase-input-heading">这笔购买</h2>
         <div className="field">
           <label htmlFor="purchase-price">购买价格（元）</label>
-          <input id="purchase-price" inputMode="decimal" autoComplete="off" value={draft.price} onChange={(event) => {
+          <Input id="purchase-price" inputMode="decimal" autoComplete="off" value={draft.price} onChange={(event) => {
             const price = event.currentTarget.value;
             updateDraft({ price, pricePending: draft.pricePending !== null && price !== draft.pricePending ? null : draft.pricePending });
           }} />
@@ -424,7 +426,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         </div>
         <div className="field">
           <label htmlFor="purchase-category">类别</label>
-          <input id="purchase-category" value={draft.category} aria-describedby="category-hint" onChange={(event) => {
+          <Input id="purchase-category" value={draft.category} aria-describedby="category-hint" onChange={(event) => {
             const category = event.currentTarget.value;
             updateDraft({ category, categoryPending: draft.categoryPending !== null && category !== draft.categoryPending ? null : draft.categoryPending });
           }} />
@@ -439,7 +441,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         </div>
         <div className="field">
           <label htmlFor="purchase-reason">为什么想买</label>
-          <textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
+          <Textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
           <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 ${REASON_MAX} 字不能预览。` : `最长 ${REASON_MAX} 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
         </div>
         <fieldset>
@@ -451,12 +453,12 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
             <option value="week">每周</option>
           </select>
           <label htmlFor="frequency-count">次数</label>
-          <input id="frequency-count" inputMode="decimal" value={draft.frequencyCount} onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })} />
+          <Input id="frequency-count" inputMode="decimal" value={draft.frequencyCount} onChange={(event) => updateDraft({ frequencyCount: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="frequency-approximate" checked={draft.frequencyApproximate} onCheckedChange={(checked) => updateDraft({ frequencyApproximate: checked === true })} />次数是大概数</label>
         </fieldset>
         <div className="field">
           <label htmlFor="holding-days">预计持有天数（可选）</label>
-          <input id="holding-days" inputMode="numeric" value={draft.holdingDays} onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })} />
+          <Input id="holding-days" inputMode="numeric" value={draft.holdingDays} onChange={(event) => updateDraft({ holdingDays: event.currentTarget.value, holdingConfirmed: false })} />
           <Button type="button" variant="secondary" onClick={() => updateDraft({ holdingConfirmed: /^[1-9]\d{0,4}$/u.test(draft.holdingDays.trim()) })}>确认这个天数</Button>
           <label className="check-line"><Checkbox id="holding-approximate" checked={draft.holdingApproximate} onCheckedChange={(checked) => updateDraft({ holdingApproximate: checked === true })} />天数是大概数</label>
           <p>{draft.holdingConfirmed ? "这个天数已确认，会参与日均成本。" : "未确认的天数和类别建议都不会参与计算。"}</p>
@@ -464,19 +466,19 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <fieldset>
           <legend>本月固定支出（可选）</legend>
           <label htmlFor="fixed-expenses">金额（元）</label>
-          <input id="fixed-expenses" inputMode="decimal" value={draft.fixedExpenses} onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })} />
+          <Input id="fixed-expenses" inputMode="decimal" value={draft.fixedExpenses} onChange={(event) => updateDraft({ fixedExpenses: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="fixed-complete" checked={draft.fixedComplete} onCheckedChange={(checked) => updateDraft({ fixedComplete: checked === true })} />已经包含本月全部固定支出</label>
           <label className="check-line"><Checkbox id="fixed-approximate" checked={draft.fixedApproximate} onCheckedChange={(checked) => updateDraft({ fixedApproximate: checked === true })} />支出是大概数</label>
           <p>不填，或还没确认已经填全时，两项余量都是数据不足，不会显示成 0。</p>
         </fieldset>
         <div className="field">
           <label htmlFor="emergency-fund">应急金（可选，元）</label>
-          <input id="emergency-fund" inputMode="decimal" value={draft.emergencyFund} onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })} />
+          <Input id="emergency-fund" inputMode="decimal" value={draft.emergencyFund} onChange={(event) => updateDraft({ emergencyFund: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="emergency-approximate" checked={draft.emergencyApproximate} onCheckedChange={(checked) => updateDraft({ emergencyApproximate: checked === true })} />应急金是大概数</label>
         </div>
         <div className="field">
           <label htmlFor="other-savings">其他存款（可选，元）</label>
-          <input id="other-savings" inputMode="decimal" value={draft.otherSavings} onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })} />
+          <Input id="other-savings" inputMode="decimal" value={draft.otherSavings} onChange={(event) => updateDraft({ otherSavings: event.currentTarget.value })} />
           <label className="check-line"><Checkbox id="savings-approximate" checked={draft.savingsApproximate} onCheckedChange={(checked) => updateDraft({ savingsApproximate: checked === true })} />其他存款是大概数</label>
           <p>应急金和其他存款分开填写。没填的那一项不会出现，也不会并进另一项。</p>
         </div>
@@ -502,7 +504,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
                 ["moneyAttitude", "对钱的态度"],
               ] as const).map(([key, label]) => (
                 <label key={key} htmlFor={`${persona.id}-${key}`}>{label}
-                  <input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })} />
+                  <Input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })} />
                 </label>
               ))}
               <label htmlFor={`${persona.id}-stance`}>立场
@@ -552,7 +554,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
           ))}
         </RadioGroup>
         <label htmlFor="decision-note">自己的依据（可选，只留在本地）</label>
-        <textarea id="decision-note" rows={3} value={rationale} aria-describedby="decision-note-hint" onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })} />
+        <Textarea id="decision-note" rows={3} value={rationale} aria-describedby="decision-note-hint" onChange={(event) => setBoundDecision({ fingerprint, decision, rationale: event.currentTarget.value })} />
         <p id="decision-note-hint">当前 {[...rationale].length} 字，超过 {MAX_RATIONALE} 字不会写入。</p>
       </section>
 
@@ -643,7 +645,7 @@ export function SavedDiscussionDetail({ record, onDecision, onRationale, onClose
         ))}
       </RadioGroup>
       <label htmlFor="saved-decision-note">自己的依据</label>
-      <textarea id="saved-decision-note" rows={3} value={rationaleDraft} disabled={record.decision === null} onChange={(event) => setRationaleDraft(event.currentTarget.value)} onBlur={() => { if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= MAX_RATIONALE) onRationale(rationaleDraft); }} />
+      <Textarea id="saved-decision-note" rows={3} value={rationaleDraft} disabled={record.decision === null} onChange={(event) => setRationaleDraft(event.currentTarget.value)} onBlur={() => { if (record.decision && rationaleDraft !== record.decision.rationale && [...rationaleDraft].length <= MAX_RATIONALE) onRationale(rationaleDraft); }} />
       <Button type="button" variant="ghost" onClick={onClose}>收起这条讨论</Button>
     </div>
   );

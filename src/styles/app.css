@@ -86,7 +86,7 @@ p { line-height: 1.6; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
 .field { display: grid; min-width: 0; gap: .5rem; }
 .field label, .field > span:first-child { color: var(--foreground); font-size: 1rem; font-weight: 600; }
-.income-period-row input:not([data-slot]) {
+.income-period-row input:not([data-slot]), .discussion-page select {
   width: 100%;
   border: 1px solid var(--input);
   border-radius: var(--radius);
@@ -256,17 +256,7 @@ p { line-height: 1.6; }
 .discussion-page fieldset,
 .persona-card { display: grid; min-width: 0; gap: 0.5rem; }
 .discussion-page fieldset { margin: 1rem 0 0; border: 0; padding: 0; }
-.discussion-page input:not([type="checkbox"]):not([type="radio"]),
-.discussion-page select,
-.discussion-page textarea {
-  width: 100%;
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
-  padding: 0.65rem 0.75rem;
-  color: var(--foreground);
-  background: var(--card);
-}
-.discussion-page textarea { min-height: 6rem; resize: vertical; }
+.discussion-page textarea { field-sizing: fixed; min-height: 6rem; resize: vertical; }
 .check-line { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; }
 .discussion-picks,
 .discussion-people,
