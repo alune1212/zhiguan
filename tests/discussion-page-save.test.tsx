@@ -188,6 +188,20 @@ describe("discussion page save", () => {
     expect(storedRecords()).toEqual([]);
   });
 
+  it("连续编辑人物字段能保留各自的值", async () => {
+    const view = mount();
+    roots.push(view);
+    await settle();
+    const name = document.querySelector("#family-name") as HTMLInputElement;
+    const relation = document.querySelector("#family-relationship") as HTMLInputElement;
+    await act(async () => {
+      fill(name, "长辈");
+      fill(relation, "亲友");
+    });
+    expect(name.value).toBe("长辈");
+    expect(relation.value).toBe("亲友");
+  });
+
   it("选完决定后 400ms 内卸载，讨论已经写进本地", async () => {
     const view = mount();
     roots.push(view);

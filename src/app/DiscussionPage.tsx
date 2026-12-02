@@ -276,6 +276,10 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
   const updateDraft = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
 
+  const updatePersona = (id: string, patch: Partial<Persona>) => {
+    setPersonas((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  };
+
   const applyParse = async () => {
     const text = draft.sentence.trim();
     if (!text) return;
@@ -482,16 +486,16 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
                 ["moneyAttitude", "对钱的态度"],
               ] as const).map(([key, label]) => (
                 <label key={key} htmlFor={`${persona.id}-${key}`}>{label}
-                  <input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, [key]: event.currentTarget.value } : item))} />
+                  <input id={`${persona.id}-${key}`} value={persona[key]} onChange={(event) => updatePersona(persona.id, { [key]: event.currentTarget.value })} />
                 </label>
               ))}
               <label htmlFor={`${persona.id}-stance`}>立场
-                <select id={`${persona.id}-stance`} value={persona.stance} onChange={(event) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" } : item))}>
+                <select id={`${persona.id}-stance`} value={persona.stance} onChange={(event) => updatePersona(persona.id, { stance: event.currentTarget.value === "pushback" ? "pushback" : "ordinary" })}>
                   <option value="ordinary">普通</option>
                   <option value="pushback">反对</option>
                 </select>
               </label>
-              <label className="check-line"><Checkbox id={`${persona.id}-enabled`} checked={persona.enabled} onCheckedChange={(checked) => setPersonas((current) => current.map((item) => item.id === persona.id ? { ...item, enabled: checked === true } : item))} />启用</label>
+              <label className="check-line"><Checkbox id={`${persona.id}-enabled`} checked={persona.enabled} onCheckedChange={(checked) => updatePersona(persona.id, { enabled: checked === true })} />启用</label>
               <Button type="button" variant="ghost" disabled={personas.length <= 1} onClick={() => setPersonas((current) => current.filter((item) => item.id !== persona.id))}>移出这位</Button>
             </fieldset>
           ))}
