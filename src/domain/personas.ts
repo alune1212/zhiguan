@@ -1,4 +1,5 @@
 export const PERSONA_TEXT_MAX = 80;
+export const PERSONA_MAX_TOTAL = 5;
 export const PERSONA_MIN_ENABLED = 1;
 export const PERSONA_MAX_ENABLED = 5;
 

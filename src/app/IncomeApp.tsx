@@ -26,22 +26,18 @@ import {
 } from "../domain/income";
 import {
   addFavorite,
-  clearInvalidLocalData,
-  clearLocalData,
   commitLocalData,
   deleteFavorite,
   LOCAL_DATA_STORAGE_KEY,
   readLocalData,
-  restoreInvalidLocalData,
-  restoreLocalData,
   type FavoriteSnapshot,
   type LocalDataContent,
   type LocalDataDocument,
   type LocalDataReadResult,
 } from "../domain/local-data";
 import { parseAmount, type DecisionInput } from "../domain/calculation";
-import { clearDiscussions, clearInvalidDiscussions, readDiscussions, replaceDiscussions } from "../domain/discussion-store";
-import { createPortableBackup, parsePortableBackupFile } from "../domain/portable-backup";
+import { readDiscussions, type DiscussionsReadResult } from "../domain/discussion-store";
+import { clearAllLocalData, readPortableBackup, parsePortableBackupFile, restorePortableBackup } from "../domain/portable-backup";
 import { DECISION_OPTIONS } from "../domain/purchase-decision";
 import { decisionInputFromSnapshot, type PurchaseSnapshotV2 } from "../domain/purchase-snapshot";
 
@@ -185,7 +181,6 @@ export function IncomeApp() {
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
-  const [settingsDrafting, setSettingsDrafting] = useState(false);
   const [basisOpen, setBasisOpen] = useState(false);
   const [purchaseInput, setPurchaseInput] = useState<DecisionInput | undefined>();
   const [purchaseKey, setPurchaseKey] = useState(0);
@@ -273,7 +268,6 @@ export function IncomeApp() {
     setView(nextProfile ? withProfile : "setup");
     setFormIssues([]);
     setConflict(false);
-    setSettingsDrafting(false);
   }
 
   const updateDraft = (next: IncomeProfile) => {
@@ -281,10 +275,15 @@ export function IncomeApp() {
     setFormIssues([]);
   };
 
+  function startOperation() {
+    setBusy(true);
+    const generation = ++operationGenerationRef.current;
+    return () => mountedRef.current && generation === operationGenerationRef.current;
+  }
+
   const commitProfile = async (value: IncomeProfile) => {
     const openingDiscussion = profile === null;
-    setBusy(true);
-    const operation = ++operationGenerationRef.current;
+    const isCurrent = startOperation();
     const content: LocalDataContent = {
       profile: value,
       favorites: stored.status === "ready" ? stored.document.favorites : [],
@@ -294,15 +293,15 @@ export function IncomeApp() {
         setTemporaryProfile(value);
         setDraft(value);
         setView("discussion");
-        setSettingsDrafting(false);
         setNotice("未保存，本次可以临时使用。浏览器里原有的资料没有被替换。");
       } else {
-        setNotice("修改没有保存；看板仍使用原来已保存的资料。当前编辑仍保留，可检查存储后重试。");
+        const source = savedProfile ? "原来已保存的资料" : "本次临时资料";
+        setNotice(`修改没有保存；看板仍使用${source}。当前编辑仍保留，可检查存储后重试。`);
       }
     };
     try {
       const result = await commitLocalData(content, expectedRevision);
-      if (!mountedRef.current || operation !== operationGenerationRef.current) return;
+      if (!isCurrent()) return;
       if (result.status === "saved") {
         applyReadResult({ status: "ready", document: result.document, raw: result.raw }, openingDiscussion ? "discussion" : "dashboard");
         setNotice("资料已保存在此浏览器。今日和本月估算已按新资料重算。");
@@ -315,9 +314,9 @@ export function IncomeApp() {
         setNotice("资料未保存，原有内容保持不变。请导入备份或修正资料后重试。");
       }
     } catch {
-      if (mountedRef.current && operation === operationGenerationRef.current) handleUnavailable();
+      if (isCurrent()) handleUnavailable();
     } finally {
-      if (mountedRef.current && operation === operationGenerationRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -353,33 +352,31 @@ export function IncomeApp() {
 
   const saveFavorite = async (snapshot: PurchaseSnapshotV2) => {
     if (conflict) throw new Error("local-data-conflict");
-    const operation = ++operationGenerationRef.current;
-    setBusy(true);
+    const isCurrent = startOperation();
     try {
-    const result = await addFavorite(snapshot, expectedRevision);
-    if (!mountedRef.current || operation !== operationGenerationRef.current) throw new Error("stale-favorite-save");
-    if (result.status !== "saved") {
-      if (result.status === "conflict") {
-        setConflict(true);
-        setNotice("另一个页面保存了更新，收藏尚未保存；请重新载入后再试。当前内容仍保留。");
-      } else {
-        setNotice("收藏未保存，原有资料保持不变。请检查浏览器存储后重试。");
+      const result = await addFavorite(snapshot, expectedRevision);
+      if (!isCurrent()) throw new Error("stale-favorite-save");
+      if (result.status !== "saved") {
+        if (result.status === "conflict") {
+          setConflict(true);
+          setNotice("另一个页面保存了更新，收藏尚未保存；请重新载入后再试。当前内容仍保留。");
+        } else {
+          setNotice("收藏未保存，原有资料保持不变。请检查浏览器存储后重试。");
+        }
+        throw new Error("favorite-save-failed");
       }
-      throw new Error("favorite-save-failed");
-    }
-    rememberWrite(result.document, result.raw);
-    setNotice(savedProfile ? "购买结果已收藏。" : "购买结果已收藏；基础资料仍未保存。当前资料只在本页面临时使用。");
+      rememberWrite(result.document, result.raw);
+      setNotice(savedProfile ? "购买结果已收藏。" : "购买结果已收藏；基础资料仍未保存。当前资料只在本页面临时使用。");
     } finally {
-      if (mountedRef.current && operation === operationGenerationRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
   const deleteFavoriteNow = async (favorite: FavoriteSnapshot) => {
-    setBusy(true);
-    const operation = ++operationGenerationRef.current;
+    const isCurrent = startOperation();
     try {
       const result = await deleteFavorite(favorite.id, expectedRevision);
-      if (!mountedRef.current || operation !== operationGenerationRef.current) return;
+      if (!isCurrent()) return;
       if (result.status === "saved") {
         rememberWrite(result.document, result.raw);
         setNotice("收藏已删除。");
@@ -390,9 +387,9 @@ export function IncomeApp() {
         setNotice("未能删除收藏，原有资料保持不变。");
       }
     } catch {
-      if (mountedRef.current && operation === operationGenerationRef.current) setNotice("未能删除收藏，原有资料保持不变。");
+      if (isCurrent()) setNotice("未能删除收藏，原有资料保持不变。");
     } finally {
-      if (mountedRef.current && operation === operationGenerationRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -401,31 +398,23 @@ export function IncomeApp() {
     requestConfirmation("delete", () => deleteFavoriteNow(favorite));
   };
 
-  const clearAllNow = async () => {
-    setBusy(true);
-    const operation = ++operationGenerationRef.current;
+  function reportIncompleteBackupWrite() {
+    setConflict(true);
+    setNotice("写入中断，无法确认收入资料、收藏和讨论记录是否都已恢复原状。请重新载入并核对两处资料后再操作。");
+  }
+
+  const clearAllNow = async (discussions: DiscussionsReadResult) => {
+    const isCurrent = startOperation();
     try {
-      const result = stored.status === "invalid"
-        ? await clearInvalidLocalData(stored.raw)
-        : await clearLocalData(expectedRevision);
-      if (!mountedRef.current || operation !== operationGenerationRef.current) return;
+      const result = await clearAllLocalData(stored, discussions);
+      if (!isCurrent()) return;
       if (result.status === "cleared") {
-        const discussions = readDiscussions();
-        const discussionResult = discussions.status === "invalid"
-          ? await clearInvalidDiscussions(discussions.raw)
-          : discussions.status === "ready"
-            ? await clearDiscussions(discussions.document.revision)
-            : { status: "cleared" as const };
-        const fresh = readLocalData();
-        applyReadResult(fresh);
+        applyReadResult(readLocalData());
         setPurchaseInput(undefined);
         setPurchaseKey((current) => current + 1);
-        const discussionsCleared = discussions.status === "empty" || discussionResult.status === "cleared";
-        setNotice(discussions.status === "unavailable"
-          ? "收入资料和收藏已清空。讨论记录暂时读不出来，没有确认是否删除。"
-          : discussionsCleared
-            ? "本地资料、收藏和已保存的讨论已清空。已下载的文件仍由你自行管理。"
-            : "收入资料和收藏已清空，讨论记录没有删掉。请再试一次。");
+        setNotice("本地资料、收藏和已保存的讨论已清空。已下载的文件仍由你自行管理。");
+      } else if (result.status === "rollback-failed") {
+        reportIncompleteBackupWrite();
       } else if (result.status === "conflict") {
         setConflict(true);
         setNotice("另一个页面保存了更新，资料没有清空。请重新载入后再试。");
@@ -433,9 +422,9 @@ export function IncomeApp() {
         setNotice("资料没有清空；原有内容仍保留。请先导出备份或检查浏览器存储。");
       }
     } catch {
-      if (mountedRef.current && operation === operationGenerationRef.current) setNotice("资料没有清空；原有内容仍保留。请检查浏览器存储后重试。");
+      if (isCurrent()) setNotice("资料没有清空；原有内容仍保留。请检查浏览器存储后重试。");
     } finally {
-      if (mountedRef.current && operation === operationGenerationRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -444,18 +433,18 @@ export function IncomeApp() {
       setNotice("另一个页面保存了更新。先重新载入，再清空资料。");
       return;
     }
-    requestConfirmation("clear", clearAllNow);
+    const discussions = readDiscussions();
+    requestConfirmation("clear", () => clearAllNow(discussions));
   };
 
   const importBackup = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    setBusy(true);
-    const operation = ++operationGenerationRef.current;
+    const isCurrent = startOperation();
     try {
       const parsed = await parsePortableBackupFile(file);
-      if (!mountedRef.current || operation !== operationGenerationRef.current) return;
+      if (!isCurrent()) return;
       if (parsed.status === "invalid") {
         setNotice(parsed.reason === "unsupported-version"
           ? "这个备份版本暂不支持，原有资料没有变化。"
@@ -466,33 +455,21 @@ export function IncomeApp() {
         setNotice("另一个页面保存了更新。先重新载入，再导入备份。");
         return;
       }
-      const content: LocalDataContent = {
-        profile: parsed.document.profile,
-        favorites: parsed.document.favorites,
-      };
+      const discussions = parsed.kind === "v2" ? readDiscussions() : undefined;
       requestConfirmation("restore", async () => {
-        setBusy(true);
-        const restoreOperation = ++operationGenerationRef.current;
+        const isRestoreCurrent = startOperation();
         try {
-          const result = stored.status === "invalid"
-            ? await restoreInvalidLocalData(content, stored.raw)
-            : await restoreLocalData(content, expectedRevision);
-          if (!mountedRef.current || restoreOperation !== operationGenerationRef.current) return;
+          const result = await restorePortableBackup(parsed, stored, discussions);
+          if (!isRestoreCurrent()) return;
           if (result.status === "saved") {
             applyReadResult({ status: "ready", document: result.document, raw: result.raw });
             setPurchaseInput(undefined);
             setPurchaseKey((current) => current + 1);
-            if (parsed.kind === "v1") {
-              setNotice("旧备份已恢复收入资料和收藏。已保存的讨论还留在此浏览器。");
-            } else {
-              const currentDiscussions = readDiscussions();
-              const replaced = currentDiscussions.status === "invalid"
-                ? { status: "invalid" as const }
-                : await replaceDiscussions(parsed.discussions, currentDiscussions.status === "ready" ? currentDiscussions.document.revision : null);
-              setNotice(replaced.status === "saved" || replaced.status === "cleared"
-                ? "备份已恢复。新版备份里的讨论记录也已按文件替换。"
-                : "收入资料已恢复，讨论记录没有替换。");
-            }
+            setNotice(parsed.kind === "v1"
+              ? "旧备份已恢复收入资料和收藏。已保存的讨论还留在此浏览器。"
+              : "备份已恢复。新版备份里的讨论记录也已按文件替换。");
+          } else if (result.status === "rollback-failed") {
+            reportIncompleteBackupWrite();
           } else if (result.status === "conflict") {
             setConflict(true);
             setNotice("另一个页面保存了更新，备份没有导入。请重新载入后再试。");
@@ -500,16 +477,16 @@ export function IncomeApp() {
             setNotice("备份没有导入；原有资料保持不变。");
           }
         } catch {
-          if (mountedRef.current && restoreOperation === operationGenerationRef.current) setNotice("无法恢复这个文件；原有资料保持不变。");
+          if (isRestoreCurrent()) setNotice("无法恢复这个文件；原有资料保持不变。");
         } finally {
-          if (mountedRef.current && restoreOperation === operationGenerationRef.current) setBusy(false);
+          if (isRestoreCurrent()) setBusy(false);
         }
       });
     } catch {
-      if (mountedRef.current && operation === operationGenerationRef.current) setNotice("无法读取或恢复这个文件；原有资料保持不变。");
+      if (isCurrent()) setNotice("无法读取或恢复这个文件；原有资料保持不变。");
     } finally {
       input.value = "";
-      if (mountedRef.current && operation === operationGenerationRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -528,21 +505,23 @@ export function IncomeApp() {
     });
   };
 
-  const exportBackup = () => {
-    if (stored.status !== "ready") {
-      setNotice("当前没有可导出的已保存资料。临时使用内容尚未写入浏览器。");
-      return;
-    }
-    const discussions = readDiscussions();
-    if (discussions.status === "invalid" || discussions.status === "unavailable") {
-      setNotice("讨论记录读不出来，这次没有导出，避免做成一份缺记录的备份。");
-      return;
-    }
+  const exportBackup = async () => {
+    const isCurrent = startOperation();
     try {
-      downloadJson(createPortableBackup(stored.document, discussions.status === "ready" ? discussions.document : null), "zhiguan-local-backup-v2.json");
-      setNotice("已生成备份下载；是否保存到磁盘由浏览器决定。");
+      const backup = await readPortableBackup();
+      if (!isCurrent()) return;
+      if (backup.status === "empty") {
+        setNotice("当前没有可导出的已保存资料。临时使用内容尚未写入浏览器。");
+      } else if (backup.status === "ready") {
+        downloadJson(backup.raw, "zhiguan-local-backup-v2.json");
+        setNotice("已生成备份下载；是否保存到磁盘由浏览器决定。");
+      } else {
+        setNotice("收入资料或讨论记录无法完整读取，这次没有导出备份。请检查浏览器存储后重试。");
+      }
     } catch {
-      setNotice("无法生成备份文件；浏览器中的资料没有变化。");
+      if (isCurrent()) setNotice("无法生成备份文件；浏览器中的资料没有变化。");
+    } finally {
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -583,6 +562,14 @@ export function IncomeApp() {
       settingsHeadingRef.current?.focus();
     });
   };
+
+  const backupControls = <>
+    <Button variant="secondary" type="button" onClick={exportBackup} disabled={!loaded || busy}>导出备份</Button>
+    <label className="secondary-button income-file-button">
+      导入备份
+      <input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} />
+    </label>
+  </>;
 
   return (
     <>
@@ -639,11 +626,7 @@ export function IncomeApp() {
                 <h2>本地资料管理</h2>
                 <p>可导出备份，或导入之前保存的值观备份。新版备份会连同讨论记录一起替换；旧版备份只替换基础资料和收藏。</p>
                 <div className="income-form-actions">
-                  <Button variant="secondary" type="button" onClick={exportBackup} disabled={busy || stored.status !== "ready"}>导出备份</Button>
-                  <label className="secondary-button income-file-button">
-                    导入备份
-                    <input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} />
-                  </label>
+                  {backupControls}
                   {stored.status === "ready" || stored.status === "invalid" || profile ? <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空资料</Button> : null}
                 </div>
               </section>
@@ -695,8 +678,8 @@ export function IncomeApp() {
                 <summary ref={settingsHeadingRef}>调整收入与作息</summary>
                 <p className="field-hint">保存修改前会说明重算范围；已收藏的结果保持原样。</p>
                 <IncomeProfileForm
-                  profile={settingsDrafting ? draft : profile}
-                  onChange={(next) => { setSettingsDrafting(true); updateDraft(next); }}
+                  profile={draft}
+                  onChange={updateDraft}
                   onSubmit={saveProfile}
                   submitLabel={busy ? "正在保存…" : "保存修改并重算"}
                   disabled={busy || conflict}
@@ -705,7 +688,6 @@ export function IncomeApp() {
                   issues={formIssues}
                   onCancel={() => {
                     setDraft(profile);
-                    setSettingsDrafting(false);
                     setFormIssues([]);
                     if (settingsRef.current) settingsRef.current.open = false;
                   }}
@@ -714,11 +696,7 @@ export function IncomeApp() {
                   <h3>备份与删除</h3>
                   <p>备份包含已保存的收入资料、收藏和讨论记录。还没完成的讨论不会写入。</p>
                   <div className="income-form-actions">
-                    <Button variant="secondary" type="button" onClick={exportBackup} disabled={busy || stored.status !== "ready"}>导出备份</Button>
-                    <label className="secondary-button income-file-button">
-                      导入备份
-                      <input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} />
-                    </label>
+                    {backupControls}
                     <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空本地资料</Button>
                   </div>
                 </section>
@@ -733,8 +711,7 @@ export function IncomeApp() {
           </Alert> : null}
 
           {view === "favorites" ? <div className="income-backup-footer">
-            <Button variant="secondary" type="button" onClick={exportBackup} disabled={busy || stored.status !== "ready"}>导出备份</Button>
-            <label className="secondary-button income-file-button">导入备份<input type="file" accept="application/json,.json" onChange={importBackup} disabled={busy} /></label>
+            {backupControls}
           </div> : null}
           <footer className="footer">
             <p>按当前设置估算，不代表工资单、实际到账或收入记录。</p>

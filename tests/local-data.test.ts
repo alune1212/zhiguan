@@ -20,7 +20,8 @@ import {
   type LocalDataContent,
 } from "../src/domain/local-data";
 import { calculateIncome, defaultProfile, type IncomeProfile } from "../src/domain/income";
-import { parsePortableBackup } from "../src/domain/portable-backup";
+import { clearAllLocalData, parsePortableBackup, readPortableBackup, restorePortableBackup } from "../src/domain/portable-backup";
+import { DISCUSSIONS_FORMAT, DISCUSSIONS_STORAGE_KEY, readDiscussions } from "../src/domain/discussion-store";
 import { storageBytes } from "../src/domain/storage-bytes";
 
 class MemoryStorage implements Storage {
@@ -467,5 +468,143 @@ describe("local data and backups", () => {
   it("does not silently accept unknown stored document keys", () => {
     const raw = writeRaw({ format: LOCAL_DATA_FORMAT, revision: "r1", profile: null, favorites: [], conversation: "private" });
     expect(readLocalData()).toEqual({ status: "invalid", document: null, raw, reason: "malformed" });
+  });
+});
+
+describe("整库恢复与清空", () => {
+  beforeEach(resetEnvironment);
+  afterEach(() => vi.unstubAllGlobals());
+
+  const discussions = { format: DISCUSSIONS_FORMAT, revision: "讨论基线", personas: [], records: [] };
+  const document = { format: LOCAL_DATA_FORMAT, revision: "备份基线", profile, favorites: [] };
+  const backup = { status: "valid", kind: "v2", document, discussions } as const;
+
+  it("在两把原有锁内同步恢复且按文档重建版本，清空可用损坏原文作基线", async () => {
+    const held: string[] = [];
+    vi.stubGlobal("navigator", { locks: { request: async (
+      name: string, _options: unknown, run: () => Promise<unknown>,
+    ) => {
+      held.push(name);
+      try { return await run(); } finally { held.pop(); }
+    } } });
+    const setItem = storage.setItem.bind(storage);
+    vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
+      expect(held).toEqual(["zhiguan-local-data", "zhiguan-discussions"]);
+      setItem(key, value);
+    });
+    expect((await restorePortableBackup(backup, readLocalData(), readDiscussions())).status).toBe("saved");
+    const discussion = readDiscussions();
+    expect(discussion.status).toBe("ready");
+    if (discussion.status === "ready") expect(discussion.document.revision).not.toBe(discussions.revision);
+    const income = readLocalData();
+    expect(income.status).toBe("ready");
+    if (income.status === "ready") expect(income.document.revision).not.toBe(document.revision);
+    setItem(DISCUSSIONS_STORAGE_KEY, "损坏的原文");
+    expect(await clearAllLocalData(income, readDiscussions())).toEqual({ status: "cleared" });
+    expect(storage.length).toBe(0);
+  });
+
+  it("等待期间任一记录变更会阻止恢复或清空，不能覆盖后来写入的资料", async () => {
+    const expected = readDiscussions();
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
+    const income = readLocalData();
+    expect(await restorePortableBackup(backup, income, expected)).toEqual({ status: "conflict", currentRevision: discussions.revision });
+    expect(await clearAllLocalData(income, expected)).toEqual({ status: "conflict", currentRevision: discussions.revision });
+    expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
+    expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(JSON.stringify(discussions));
+  });
+
+  it("第二键写入失败将第一键逐字节还原，包括文件原有的空白", async () => {
+    const previous = JSON.stringify(discussions, null, 2);
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, previous);
+    const setItem = storage.setItem.bind(storage);
+    const writes: string[] = [];
+    vi.spyOn(storage, "setItem").mockImplementation((key, value) => {
+      writes.push(key);
+      if (key === LOCAL_DATA_STORAGE_KEY) throw new Error("合成配额失败");
+      setItem(key, value);
+    });
+    expect(await restorePortableBackup(backup, readLocalData(), readDiscussions())).toEqual({
+      status: "unavailable", reason: "write-failed",
+    });
+    expect(writes).toEqual([DISCUSSIONS_STORAGE_KEY, LOCAL_DATA_STORAGE_KEY, DISCUSSIONS_STORAGE_KEY]);
+    expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(previous);
+    expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
+  });
+
+  it("最后一份资料删除失败时恢复已删除文档，若连撤回也失败则明确报告", async () => {
+    const incomeRaw = JSON.stringify(document, null, 2);
+    storage.setItem(LOCAL_DATA_STORAGE_KEY, incomeRaw);
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
+    const expectedIncome = readLocalData();
+    const expectedDiscussions = readDiscussions();
+    const removeItem = storage.removeItem.bind(storage);
+    vi.spyOn(storage, "removeItem").mockImplementation((key) => {
+      if (key === DISCUSSIONS_STORAGE_KEY) throw new Error("合成删除失败");
+      removeItem(key);
+    });
+    expect(await clearAllLocalData(expectedIncome, expectedDiscussions)).toEqual({ status: "unavailable", reason: "write-failed" });
+    expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(incomeRaw);
+    storage.failSet = true;
+    expect(await clearAllLocalData(expectedIncome, expectedDiscussions)).toEqual({ status: "rollback-failed" });
+    expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(JSON.stringify(discussions));
+  });
+
+  it("旧备份恢复不读取或锁定讨论，即使讨论已损坏", async () => {
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, "损坏的讨论原文");
+    const getItem = vi.spyOn(storage, "getItem");
+    const locks = vi.spyOn(navigator.locks, "request");
+    expect((await restorePortableBackup({ ...backup, kind: "v1" }, readLocalData())).status).toBe("saved");
+    expect(getItem.mock.calls.every(([key]) => key === LOCAL_DATA_STORAGE_KEY)).toBe(true);
+    expect(locks.mock.calls.every(([name]) => name === "zhiguan-local-data")).toBe(true);
+    expect(storage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe("损坏的讨论原文");
+  });
+});
+
+describe("导出当前存储的整库快照", () => {
+  beforeEach(resetEnvironment);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("仅有讨论且不支持 Web Locks 时仍能导出，收入文档只出现在下载中", async () => {
+    const discussions = { format: DISCUSSIONS_FORMAT, revision: "讨论", personas: [], records: [] };
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
+    vi.stubGlobal("navigator", {});
+    const exported = await readPortableBackup();
+    expect(exported.status).toBe("ready");
+    if (exported.status === "ready") {
+      expect(parsePortableBackup(exported.raw)).toMatchObject({ status: "valid", kind: "v2", document: { profile: null, favorites: [] }, discussions });
+    }
+    expect(storage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
+  });
+
+  it("读取空、损坏或不可用时返回对应结果，避免导出残缺备份", async () => {
+    expect(await readPortableBackup()).toEqual({ status: "empty" });
+    storage.setItem(DISCUSSIONS_STORAGE_KEY, "损坏的讨论");
+    expect(await readPortableBackup()).toEqual({ status: "invalid" });
+    storage.failGet = true;
+    expect(await readPortableBackup()).toEqual({ status: "unavailable" });
+  });
+
+  it("浏览器支持锁但获取失败时，不降级为可能混合两个版本的快照", async () => {
+    vi.stubGlobal("navigator", { locks: { request: async () => { throw new Error("测试用锁失败"); } } });
+    const read = vi.spyOn(storage, "getItem");
+    expect(await readPortableBackup()).toEqual({ status: "unavailable", reason: "locks-unavailable" });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("在两个独占锁内读取收入与讨论的同一快照", async () => {
+    const held: string[] = [];
+    vi.stubGlobal("navigator", { locks: { request: async (
+      name: string, _options: unknown, run: () => Promise<unknown>,
+    ) => {
+      held.push(name);
+      try { return await run(); } finally { held.pop(); }
+    } } });
+    const getItem = storage.getItem.bind(storage);
+    vi.spyOn(storage, "getItem").mockImplementation((key) => {
+      expect(held).toEqual(["zhiguan-local-data", "zhiguan-discussions"]);
+      return getItem(key);
+    });
+    expect(await readPortableBackup()).toEqual({ status: "empty" });
   });
 });

@@ -3,11 +3,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IncomeApp } from "../src/app/IncomeApp";
+import { downloadJson } from "../src/app/download";
+import { DISCUSSIONS_FORMAT, DISCUSSIONS_STORAGE_KEY } from "../src/domain/discussion-store";
 import { defaultProfile } from "../src/domain/income";
 import { LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY } from "../src/domain/local-data";
+import { defaultPersonas } from "../src/domain/personas";
 
 // 模拟浏览器减少动态时的静态金额路径。
 vi.mock("@number-flow/react", () => ({ useCanAnimate: () => false, default: () => null }));
+vi.mock("../src/app/download", () => ({ downloadJson: vi.fn() }));
 
 describe("收入资料会话", () => {
   let root: Root;
@@ -32,19 +36,30 @@ describe("收入资料会话", () => {
     await act(async () => button!.click());
   }
 
-  it("首次无法保存时仍可从讨论进入看板，并始终标明临时资料", async () => {
-    await act(async () => root.render(<IncomeApp />));
+  async function setMonthlyIncome(value: string) {
     const income = document.querySelector<HTMLInputElement>("#income-monthly")!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(income, "8400");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(income, value);
       income.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  }
+
+  it("首次无法保存时仍可从讨论进入看板，并始终标明临时资料", async () => {
+    await act(async () => root.render(<IncomeApp />));
+    await setMonthlyIncome("8400");
     await click("保存并开始");
     expect(document.querySelector("#discussion-heading")).toBeTruthy();
     expect(document.querySelector(".income-unsaved-warning")?.textContent).toContain("临时");
     await click("收入资料");
     expect(document.querySelector<HTMLInputElement>("#income-monthly")?.value).toBe("8400");
     expect(document.querySelector(".income-unsaved-warning")?.textContent).toContain("临时");
+    await setMonthlyIncome("9600");
+    await click("保存修改并重算");
+    await click("保存并重算");
+    expect(document.querySelector(".income-notice")?.textContent).toContain("看板仍使用本次临时资料");
+    expect(document.querySelector<HTMLInputElement>("#income-monthly")?.value).toBe("9600");
+    await click("取消修改");
+    expect(document.querySelector<HTMLInputElement>("#income-monthly")?.value).toBe("8400");
     expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
   });
 
@@ -62,5 +77,56 @@ describe("收入资料会话", () => {
     await click("收入资料");
     expect(document.querySelector(".income-pause-note")).toBeNull();
     expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(raw);
+  });
+
+  it("打开清空确认后若有新讨论写入，保留两个文档", async () => {
+    const profile = { ...defaultProfile(), income: "8400" };
+    const raw = JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] });
+    localStorage.setItem(LOCAL_DATA_STORAGE_KEY, raw);
+    const pending = JSON.stringify({ format: DISCUSSIONS_FORMAT, revision: "r2", personas: defaultPersonas(), records: [] });
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (_name: string, _options: unknown, callback: () => Promise<unknown>) => callback() },
+    });
+    try {
+      await act(async () => root.render(<IncomeApp />));
+      await click("收入资料");
+      await click("清空本地资料");
+      localStorage.setItem(DISCUSSIONS_STORAGE_KEY, pending);
+      await click("清空资料");
+      expect(document.body.textContent).toContain("资料没有清空");
+      expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBe(raw);
+      expect(localStorage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(pending);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
+  });
+
+  it("备份点击时读取另一个标签页更新的资料，清空后不再下载旧版本", async () => {
+    const profile = { ...defaultProfile(), income: "8400" };
+    const original = { format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] };
+    localStorage.setItem(LOCAL_DATA_STORAGE_KEY, JSON.stringify(original));
+    await act(async () => root.render(<IncomeApp />));
+    await click("收入资料");
+    const updated = { ...original, revision: "r2", profile: { ...profile, income: "9600" } };
+    localStorage.setItem(LOCAL_DATA_STORAGE_KEY, JSON.stringify(updated));
+    await click("导出备份");
+    expect(JSON.parse(vi.mocked(downloadJson).mock.calls[0]![0]).profile).toEqual(updated);
+    localStorage.removeItem(LOCAL_DATA_STORAGE_KEY);
+    await click("导出备份");
+    expect(downloadJson).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".income-notice")?.textContent).toContain("没有可导出");
+  });
+
+  it("仅有讨论记录时也能从首次设置下载，临时收入不会写入备份", async () => {
+    const discussions = { format: DISCUSSIONS_FORMAT, revision: "r1", personas: defaultPersonas(), records: [] };
+    localStorage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
+    await act(async () => root.render(<IncomeApp />));
+    await setMonthlyIncome("8400");
+    await click("导出备份");
+    expect(JSON.parse(vi.mocked(downloadJson).mock.calls[0]![0])).toMatchObject({
+      profile: { profile: null, favorites: [] }, discussions,
+    });
+    expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
   });
 });
