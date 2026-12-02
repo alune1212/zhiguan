@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-import { STATIC_HEADERS } from "./server/static-headers";
+import { STATIC_HEADERS } from "./server/static-headers.ts";
 
 const apiProxy = { "/api": { target: "http://127.0.0.1:4174", changeOrigin: false } };
 
