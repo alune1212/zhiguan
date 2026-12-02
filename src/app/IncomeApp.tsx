@@ -36,7 +36,7 @@ import {
   type LocalDataReadResult,
 } from "../domain/local-data";
 import { parseAmount, type DecisionInput } from "../domain/calculation";
-import { readDiscussions, type DiscussionsReadResult } from "../domain/discussion-store";
+import { DISCUSSIONS_STORAGE_KEY, readDiscussions, type DiscussionsReadResult } from "../domain/discussion-store";
 import { clearAllLocalData, readPortableBackup, parsePortableBackupFile, restorePortableBackup } from "../domain/portable-backup";
 import { DECISION_OPTIONS } from "../domain/purchase-decision";
 import { decisionInputFromSnapshot, type PurchaseSnapshotV2 } from "../domain/purchase-snapshot";
@@ -168,6 +168,7 @@ export function FavoriteCard({
 
 export function IncomeApp() {
   const [stored, setStored] = useState<LocalDataReadResult>(EMPTY_STORAGE);
+  const [hasStoredDiscussions, setHasStoredDiscussions] = useState(false);
   const savedProfile = stored.document?.profile ?? null;
   const [temporaryProfile, setTemporaryProfile] = useState<IncomeProfile | null>(null);
   const profile = savedProfile ?? temporaryProfile;
@@ -197,6 +198,9 @@ export function IncomeApp() {
     setLoaded(true);
 
     const onStorage = (event: StorageEvent) => {
+      if (event.key === DISCUSSIONS_STORAGE_KEY || event.key === null) {
+        setHasStoredDiscussions(event.newValue !== null);
+      }
       if (event.key !== LOCAL_DATA_STORAGE_KEY || event.newValue === lastRawRef.current) return;
       setConflict(true);
       setNotice("另一个页面保存了更新。当前内容仍保留；请重新载入后再保存，避免覆盖新资料。");
@@ -261,6 +265,10 @@ export function IncomeApp() {
 
   function applyReadResult(next: LocalDataReadResult, withProfile: "discussion" | "dashboard" = "discussion") {
     const nextProfile = next.document?.profile;
+    if (next.status === "empty") {
+      const discussions = readDiscussions();
+      setHasStoredDiscussions(discussions.status === "ready" || discussions.status === "invalid");
+    }
     lastRawRef.current = next.raw;
     setStored(next);
     setTemporaryProfile(null);
@@ -627,7 +635,7 @@ export function IncomeApp() {
                 <p>可导出备份，或导入之前保存的值观备份。新版备份会连同讨论记录一起替换；旧版备份只替换基础资料和收藏。</p>
                 <div className="income-form-actions">
                   {backupControls}
-                  {stored.status === "ready" || stored.status === "invalid" || profile ? <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空资料</Button> : null}
+                  {stored.status === "ready" || stored.status === "invalid" || profile || hasStoredDiscussions ? <Button variant="destructive" type="button" onClick={clearAll} disabled={busy}>清空资料</Button> : null}
                 </div>
               </section>
               {favorites.length > 0 ? (

@@ -122,11 +122,36 @@ describe("收入资料会话", () => {
     const discussions = { format: DISCUSSIONS_FORMAT, revision: "r1", personas: defaultPersonas(), records: [] };
     localStorage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
     await act(async () => root.render(<IncomeApp />));
+    expect([...document.querySelectorAll("button")].some((button) => button.textContent === "清空资料")).toBe(true);
     await setMonthlyIncome("8400");
     await click("导出备份");
     expect(JSON.parse(vi.mocked(downloadJson).mock.calls[0]![0])).toMatchObject({
       profile: { profile: null, favorites: [] }, discussions,
     });
     expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
+  });
+
+  it("首次设置在出现讨论数据后提供清空，确认前保留讨论", async () => {
+    await act(async () => root.render(<IncomeApp />));
+    expect([...document.querySelectorAll("button")].some((button) => button.textContent === "清空资料")).toBe(false);
+    const raw = JSON.stringify({ format: DISCUSSIONS_FORMAT, revision: "r1", personas: defaultPersonas(), records: [] });
+    localStorage.setItem(DISCUSSIONS_STORAGE_KEY, raw);
+    await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: DISCUSSIONS_STORAGE_KEY, newValue: raw })));
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: async (_name: string, _options: unknown, callback: () => Promise<unknown>) => callback() },
+    });
+    try {
+      await click("清空资料");
+      expect(localStorage.getItem(DISCUSSIONS_STORAGE_KEY)).toBe(raw);
+      const confirm = document.querySelector("[role=alertdialog]")?.querySelector<HTMLButtonElement>("[data-slot=alert-dialog-action]");
+      expect(confirm).toBeTruthy();
+      await act(async () => confirm!.click());
+      expect(localStorage.getItem(DISCUSSIONS_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(LOCAL_DATA_STORAGE_KEY)).toBeNull();
+      expect([...document.querySelectorAll("button")].some((button) => button.textContent === "清空资料")).toBe(false);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
   });
 });
