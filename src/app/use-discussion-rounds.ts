@@ -88,8 +88,6 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
       host: input.providerHost,
       onChange: (status) => {
         controller.abort();
-        active.current?.restore();
-        active.current = null;
         setPreview(null);
         onProviderChanged(status);
       },
@@ -109,7 +107,13 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
     show({ speeches: waiting, synthesis: retry?.view.synthesis ?? null });
     const targets = retry ? enabled.filter((persona) => persona.id === retry.id) : enabled;
     const replies = await Promise.all(targets.map((persona) => generateSpeech(input, persona, provider, signal)));
-    if (signal.aborted) return false;
+    if (active.current?.controller !== controller) return false;
+    // 主机变更会取消在途请求，已经回到本轮的发言仍可供用户决定。
+    if (signal.aborted && replies.every((speech) => speech.status === "failed")) {
+      active.current.restore();
+      active.current = null;
+      return false;
+    }
     const speeches = retry
       ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? replies[0] : speech)
       : replies;
@@ -122,10 +126,10 @@ export function useDiscussionRounds(fingerprint: string, providerHost: string | 
     const payload = synthesisPayload(input.card, input.category.trim(), input.reason.trim(), enabled, citedSpeeches(speeches));
     const empty = { leaning: null, reasons: [], risks: [], changeConditions: [], disagreements: [], pushbackMissing: !payload.pushbackAvailable };
     let synthesis: StoredSynthesis = { ...empty, status: "failed" };
-    if (payload.speeches.length) {
+    if (payload.speeches.length && !signal.aborted) {
       show({ speeches, synthesis: { ...empty, status: "waiting" } });
       const result = await requestSynthesis(payload, provider, signal);
-      if (signal.aborted) return false;
+      if (active.current?.controller !== controller) return false;
       if (result !== "failed") {
         const check = (items: readonly string[]) => items.flatMap((item) => checkSpeech(item, payload.factCard.citations));
         synthesis = {

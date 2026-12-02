@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DiscussionPage } from "../src/app/DiscussionPage";
-import { DISCUSSIONS_STORAGE_KEY } from "../src/domain/discussion-store";
+import { DISCUSSIONS_STORAGE_KEY, readDiscussions } from "../src/domain/discussion-store";
 import { defaultProfile } from "../src/domain/income";
 
 const now = new Date("2026-09-23T01:00:00.000Z");
@@ -117,16 +117,19 @@ describe("discussion page save", () => {
 
   it.each(["persona", "synthesis"])("%s 请求发现主机变更后，保留表单并仅在重新确认后发送", async (changedAt) => {
     const posts: { path: string; host: string | null }[] = [];
+    let reportChange: () => void = () => {};
+    const changed = new Promise<void>((resolve) => { reportChange = resolve; });
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       const provider = { provider: "DeepSeek", host: "old.invalid", available: true };
       if (path === "/api/provider") return Response.json(provider);
       const host = new Headers(init?.headers).get("X-Zhiguan-Provider-Host");
       posts.push({ path, host });
-      if (host !== "new.invalid" && path === `/api/discussion/${changedAt}`) {
+      const { persona } = JSON.parse(String(init?.body));
+      if (host !== "new.invalid" && path === `/api/discussion/${changedAt}` && persona?.id !== "family") {
+        await changed;
         return Response.json({ error: "provider_changed", provider: { ...provider, host: "new.invalid" } }, { status: 409 });
       }
       if (path === "/api/discussion/persona") {
-        const { persona } = JSON.parse(String(init?.body));
         return Response.json({ personaId: persona.id, points: ["先看用途"], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
       }
       return Response.json({ leaning: "lean-wait", reasons: ["先看用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
@@ -139,20 +142,85 @@ describe("discussion page save", () => {
     expect(document.querySelector(".discussion-preview")?.textContent).toContain("主机名：old.invalid");
     expect(posts).toEqual([]);
     await act(async () => press("确认发送"));
+    // 先完成正常返回的人物，再让同轮其他人物或综合报告主机变更。
+    await settle();
+    await act(async () => { reportChange(); });
     expect(posts.length).toBeGreaterThan(0);
     expect(posts.every((post) => post.host === "old.invalid")).toBe(true);
     expect(posts.some((post) => post.path === "/api/discussion/synthesis")).toBe(changedAt === "synthesis");
     expect(document.querySelector<HTMLInputElement>("#purchase-price")?.value).toBe("1000");
     expect(document.querySelector<HTMLTextAreaElement>("#purchase-reason")?.value).toBe("旧的坏了");
-    expect([...document.querySelectorAll("button")].some((button) => button.textContent === "重试这一位" && !button.disabled)).toBe(false);
+    const articles = [...document.querySelectorAll("article")];
+    const requested = posts.filter((post) => post.path === "/api/discussion/persona").length;
+    const expectedDone = changedAt === "persona" ? 1 : requested;
+    expect(requested).toBeGreaterThan(1);
+    expect(articles).toHaveLength(requested);
+    expect(articles.filter((article) => article.textContent?.includes("先看用途"))).toHaveLength(expectedDone);
+    expect(articles.filter((article) => article.textContent?.includes("这次没生成"))).toHaveLength(articles.length - expectedDone);
+    expect(storedRecords()).toEqual([]);
+    await act(async () => click("#discussion-decision-wait"));
+    await vi.waitFor(() => {
+      const library = readDiscussions();
+      expect(library.status).toBe("ready");
+      if (library.status !== "ready") return;
+      const record = library.document.records[0];
+      expect(record.decision?.code).toBe("wait");
+      expect(record.round1.speeches).toHaveLength(articles.length);
+      const done = record.round1.speeches.filter((speech) => speech.status === "done");
+      expect(done).toHaveLength(expectedDone);
+      expect(done.find((speech) => speech.personaId === "family")?.usableText).toBe("先看用途");
+      expect(record.round1.speeches.filter((speech) => speech.status === "failed")).toHaveLength(articles.length - expectedDone);
+      expect(record.round1.synthesis?.status).toBe("failed");
+    });
     const previousCount = posts.length;
-    await act(async () => press("预览第一轮全文"));
+    await act(async () => press(changedAt === "persona" ? "重试这一位" : "预览第一轮全文"));
     expect(document.querySelector(".discussion-preview")?.textContent).toContain("主机名：new.invalid");
     expect(posts).toHaveLength(previousCount);
     await act(async () => press("确认发送"));
     const confirmed = posts.slice(previousCount);
     expect(confirmed.some((post) => post.path === "/api/discussion/synthesis")).toBe(true);
     expect(confirmed.every((post) => post.host === "new.invalid")).toBe(true);
+  });
+
+  it("重开已有轮次时所有人物均因主机变更被拒，恢复上一轮完整发言和综合", async () => {
+    let changed = false;
+    let denials = 0;
+    const provider = { provider: "DeepSeek", host: "old.invalid", available: true };
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path === "/api/provider") return Response.json(provider);
+      if (changed) {
+        denials += 1;
+        return Response.json({ error: "provider_changed", provider: { ...provider, host: "new.invalid" } }, { status: 409 });
+      }
+      if (path.endsWith("/persona")) {
+        const { persona } = JSON.parse(String(init?.body));
+        return Response.json({ personaId: persona.id, points: ["先用现有工具"], ...(persona.stance === "pushback" ? { pushback: "可以等等" } : {}) });
+      }
+      return Response.json({ leaning: "lean-wait", reasons: ["先确认用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+    });
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    await vi.waitFor(() => expect(storedRecords()).toHaveLength(1));
+    const before = readDiscussions();
+    if (before.status !== "ready") throw new Error("缺少前一轮的记录");
+    const original = before.document.records[0];
+    expect(original.round1.synthesis?.status).toBe("done");
+    changed = true;
+    await act(async () => press("预览第一轮全文"));
+    await act(async () => press("确认发送"));
+    expect(denials).toBe(original.round1.speeches.length);
+    expect(document.body.textContent).toContain("先确认用途");
+    await act(async () => click("#discussion-decision-wait"));
+    await vi.waitFor(() => {
+      const after = readDiscussions();
+      expect(after.status).toBe("ready");
+      if (after.status !== "ready") return;
+      expect(after.document.records).toHaveLength(1);
+      expect(after.document.records[0]).toMatchObject({ id: original.id, decision: { code: "wait" }, round1: original.round1 });
+    });
   });
 
   it("第二轮重试使用原始载荷；第一轮可引用发言改变后需重新预览第二轮", async () => {
