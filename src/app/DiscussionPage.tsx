@@ -4,7 +4,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { CATEGORY_SUGGESTIONS, holdingSuggestionFor } from "../domain/categories";
+import { CATEGORY_MAX, CATEGORY_SUGGESTIONS, holdingSuggestionFor, REASON_MAX } from "../domain/categories";
 import { parseAmount } from "../domain/calculation";
 import { bindDiscussionSaveFlush, createDiscussionLeaveFlush, createDiscussionSaveGate } from "../domain/discussion-autosave";
 import { discussionFingerprint, discussionIsComplete, previewProblems, visibleDecision, type BoundDecision } from "../domain/discussion-payload";
@@ -25,7 +25,7 @@ import {
 } from "../domain/discussion-store";
 import { buildFactCard, factCardForModel, FACT_FIELDS, type FactCard, type FactEvidence } from "../domain/fact-card";
 import { calculateIncome, type IncomeProfile } from "../domain/income";
-import { defaultPersonas, personaProblems, type Persona } from "../domain/personas";
+import { defaultPersonas, PERSONA_MAX_ENABLED, PERSONA_MAX_TOTAL, PERSONA_MIN_ENABLED, personaProblems, type Persona } from "../domain/personas";
 import { DECISION_OPTIONS, type PurchaseDecisionCode } from "../domain/purchase-decision";
 import { isUsableSentence, sentenceNote, type SpeechSentence } from "../domain/speech-check";
 import { loadProvider, parsePurchaseSentence, type ProviderStatus } from "./discussion-client";
@@ -428,7 +428,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
             const category = event.currentTarget.value;
             updateDraft({ category, categoryPending: draft.categoryPending !== null && category !== draft.categoryPending ? null : draft.categoryPending });
           }} />
-          <p id="category-hint">自由填写，最长 40 字，当前 {[...draft.category].length} 字。超过 40 字不能预览，页面不会截断。</p>
+          <p id="category-hint">自由填写，最长 {CATEGORY_MAX} 字，当前 {[...draft.category].length} 字。超过 {CATEGORY_MAX} 字不能预览，页面不会截断。</p>
           <div className="discussion-picks" role="group" aria-label="常用类别">
             {CATEGORY_SUGGESTIONS.map((item) => (
               <Button key={item.label} type="button" variant="outline" onClick={() => updateDraft({ category: item.label, categoryPending: null })}>{item.label}</Button>
@@ -440,7 +440,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
         <div className="field">
           <label htmlFor="purchase-reason">为什么想买</label>
           <textarea id="purchase-reason" rows={4} value={draft.reason} aria-describedby="reason-hint" onChange={(event) => updateDraft({ reason: event.currentTarget.value })} />
-          <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 500 字不能预览。` : `最长 500 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
+          <p id="reason-hint">{draft.parsedItem ? `请写下为什么想买。只留下「${draft.parsedItem}」或「想买：${draft.parsedItem}」还不能预览。当前 ${[...draft.reason].length} 字，超过 ${REASON_MAX} 字不能预览。` : `最长 ${REASON_MAX} 字，当前 ${[...draft.reason].length} 字。超长时请改短，不会截断后发送。`}</p>
         </div>
         <fieldset>
           <legend>使用频率（可选）</legend>
@@ -488,7 +488,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
       <section className="card" aria-labelledby="persona-heading">
         <h2 id="persona-heading">人物</h2>
-        <p>启用 1 到 5 位，其中至少一位反对这笔开销。出厂时上司关闭，「5 年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。</p>
+        <p>启用 {PERSONA_MIN_ENABLED} 到 {PERSONA_MAX_ENABLED} 位，其中至少一位反对这笔开销。出厂时上司关闭，「5 年后的你」负责反对。这些句子都可以改。人物设定要等这次讨论完成后才保存。</p>
         {personaProblems(personas).map((problem) => <p key={problem} role="status">{problem}</p>)}
         <div className="discussion-people">
           {personas.map((persona) => (
@@ -516,7 +516,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
             </fieldset>
           ))}
         </div>
-        <Button type="button" variant="secondary" disabled={personas.length >= 5} onClick={() => setPersonas((current) => [...current, {
+        <Button type="button" variant="secondary" disabled={personas.length >= PERSONA_MAX_TOTAL} onClick={() => setPersonas((current) => [...current, {
           id: globalThis.crypto.randomUUID(),
           name: "新人物",
           relationship: "新人物",
