@@ -163,9 +163,9 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
   const priceReady = draft.pricePending === null && parseAmount(draft.price, false).ok;
   const categoryPending = draft.categoryPending !== null && draft.category === draft.categoryPending;
   const suggestion = categoryPending ? null : holdingSuggestionFor(draft.category);
-  const frequency = draft.frequencyPeriod && draft.frequencyCount.trim()
+  const frequency = useMemo(() => draft.frequencyPeriod && draft.frequencyCount.trim()
     ? { period: draft.frequencyPeriod, count: draft.frequencyCount, evidence: draft.frequencyApproximate ? "estimated" as const : "user-confirmed" as const }
-    : null;
+    : null, [draft.frequencyPeriod, draft.frequencyCount, draft.frequencyApproximate]);
   const nowRef = useRef(now);
   nowRef.current = now;
   const calendarStamp = useMemo(() => {

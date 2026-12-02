@@ -228,7 +228,10 @@ export function IncomeApp() {
     document.getElementById(headingId)?.focus();
   }, [loaded, view]);
 
-  const calculation = useMemo(() => profile ? calculateIncome(profile, now) : null, [profile, now]);
+  const calculation = useMemo(
+    () => profile && view !== "discussion" ? calculateIncome(profile, now) : null,
+    [profile, view, now],
+  );
   const favorites = stored.status === "ready" ? stored.document.favorites : [];
   const sortedFavorites = useMemo(
     () => favorites.slice().sort((left, right) => right.savedAt.localeCompare(left.savedAt)),

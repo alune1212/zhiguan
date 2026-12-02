@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IncomeApp } from "../src/app/IncomeApp";
 import { downloadJson } from "../src/app/download";
 import { DISCUSSIONS_FORMAT, DISCUSSIONS_STORAGE_KEY } from "../src/domain/discussion-store";
-import { defaultProfile } from "../src/domain/income";
+import * as incomeDomain from "../src/domain/income";
+import * as factDomain from "../src/domain/fact-card";
 import { LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY } from "../src/domain/local-data";
 import { defaultPersonas } from "../src/domain/personas";
 
@@ -36,24 +37,63 @@ describe("收入资料会话", () => {
     await act(async () => button!.click());
   }
 
-  async function setMonthlyIncome(value: string) {
-    const income = document.querySelector<HTMLInputElement>("#income-monthly")!;
+  async function setInput(id: string, value: string) {
+    const input = document.getElementById(id) as HTMLInputElement;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(income, value);
-      income.dispatchEvent(new Event("input", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
 
+  it("讨论页空闲时每秒只检查一次收入日历，频率不变时保留现有事实卡", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-09-23T02:00:00Z"));
+      const profile = { ...incomeDomain.defaultProfile(), income: "8400", timeZone: "UTC" };
+      localStorage.setItem(LOCAL_DATA_STORAGE_KEY, JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] }));
+      const calendar = vi.spyOn(incomeDomain, "calculateIncome");
+      const facts = vi.spyOn(factDomain, "buildFactCard");
+      await act(async () => root.render(<IncomeApp />));
+      const sampleTicks = async () => {
+        calendar.mockClear();
+        facts.mockClear();
+        for (let second = 0; second < 3; second += 1) {
+          await act(async () => vi.advanceTimersByTimeAsync(1000));
+        }
+        return { calendars: calendar.mock.calls.length, cards: facts.mock.calls.length };
+      };
+      const empty = await sampleTicks();
+      await setInput("purchase-price", "420");
+      await act(async () => {
+        const period = document.querySelector<HTMLSelectElement>("#frequency-period")!;
+        period.value = "day";
+        period.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await setInput("frequency-count", "2");
+      expect(document.querySelector(".fact-list")).toBeTruthy();
+      const withFrequency = await sampleTicks();
+      for (const sample of [empty, withFrequency]) {
+        expect(sample.calendars).toBeLessThanOrEqual(3);
+        expect(sample.cards).toBe(0);
+      }
+      vi.setSystemTime(new Date("2026-10-01T01:00:00Z"));
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(facts.mock.lastCall?.[0].now.toISOString()).toBe("2026-10-01T01:00:00.000Z");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("首次无法保存时仍可从讨论进入看板，并始终标明临时资料", async () => {
     await act(async () => root.render(<IncomeApp />));
-    await setMonthlyIncome("8400");
+    await setInput("income-monthly", "8400");
     await click("保存并开始");
     expect(document.querySelector("#discussion-heading")).toBeTruthy();
     expect(document.querySelector(".income-unsaved-warning")?.textContent).toContain("临时");
     await click("收入资料");
     expect(document.querySelector<HTMLInputElement>("#income-monthly")?.value).toBe("8400");
     expect(document.querySelector(".income-unsaved-warning")?.textContent).toContain("临时");
-    await setMonthlyIncome("9600");
+    await setInput("income-monthly", "9600");
     await click("保存修改并重算");
     await click("保存并重算");
     expect(document.querySelector(".income-notice")?.textContent).toContain("看板仍使用本次临时资料");
@@ -64,7 +104,7 @@ describe("收入资料会话", () => {
   });
 
   it("从本地资料进入看板后，暂停只作用于当次看板展示", async () => {
-    const profile = { ...defaultProfile(), income: "8400", timeZone: "Asia/Shanghai" };
+    const profile = { ...incomeDomain.defaultProfile(), income: "8400", timeZone: "Asia/Shanghai" };
     const raw = JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] });
     localStorage.setItem(LOCAL_DATA_STORAGE_KEY, raw);
     await act(async () => root.render(<IncomeApp />));
@@ -80,7 +120,7 @@ describe("收入资料会话", () => {
   });
 
   it("打开清空确认后若有新讨论写入，保留两个文档", async () => {
-    const profile = { ...defaultProfile(), income: "8400" };
+    const profile = { ...incomeDomain.defaultProfile(), income: "8400" };
     const raw = JSON.stringify({ format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] });
     localStorage.setItem(LOCAL_DATA_STORAGE_KEY, raw);
     const pending = JSON.stringify({ format: DISCUSSIONS_FORMAT, revision: "r2", personas: defaultPersonas(), records: [] });
@@ -103,7 +143,7 @@ describe("收入资料会话", () => {
   });
 
   it("备份点击时读取另一个标签页更新的资料，清空后不再下载旧版本", async () => {
-    const profile = { ...defaultProfile(), income: "8400" };
+    const profile = { ...incomeDomain.defaultProfile(), income: "8400" };
     const original = { format: LOCAL_DATA_FORMAT, revision: "r1", profile, favorites: [] };
     localStorage.setItem(LOCAL_DATA_STORAGE_KEY, JSON.stringify(original));
     await act(async () => root.render(<IncomeApp />));
@@ -123,7 +163,7 @@ describe("收入资料会话", () => {
     localStorage.setItem(DISCUSSIONS_STORAGE_KEY, JSON.stringify(discussions));
     await act(async () => root.render(<IncomeApp />));
     expect([...document.querySelectorAll("button")].some((button) => button.textContent === "清空资料")).toBe(true);
-    await setMonthlyIncome("8400");
+    await setInput("income-monthly", "8400");
     await click("导出备份");
     expect(JSON.parse(vi.mocked(downloadJson).mock.calls[0]![0])).toMatchObject({
       profile: { profile: null, favorites: [] }, discussions,
