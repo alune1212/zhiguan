@@ -6,6 +6,7 @@ import { personaProblems } from "./personas";
 import { categoryBlocksPreview, reasonBlocksPreview } from "./categories";
 
 export const PROVIDER_NAME = "DeepSeek";
+export const CONFIRMED_HOST_HEADER = "X-Zhiguan-Provider-Host";
 export const RETENTION_NOTICE = "对方收到后是否保留，本产品不能替对方删除";
 
 export const PERSONA_INSTRUCTION = [

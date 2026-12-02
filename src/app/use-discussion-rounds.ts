@@ -4,9 +4,10 @@ import { personaTurnForRound, renderPreview, synthesisPayload, type CitedSpeech,
 import type { DiscussionRound, StoredSpeech, StoredSynthesis } from "../domain/discussion-store";
 import type { Persona } from "../domain/personas";
 import { checkSpeech, usableText } from "../domain/speech-check";
-import { requestPersona, requestSynthesis } from "./discussion-client";
+import { requestPersona, requestSynthesis, type ConfirmedProvider, type ProviderStatus } from "./discussion-client";
 
 type RoundNumber = DiscussionRoundInput["round"];
+type PreviewedInput = DiscussionRoundInput & { readonly providerHost: string };
 type RoundSpeech = StoredSpeech | (Omit<StoredSpeech, "status"> & { readonly status: "waiting" });
 type RoundSynthesis = StoredSynthesis | (Omit<StoredSynthesis, "status"> & { readonly status: "waiting" });
 export interface RoundView {
@@ -16,7 +17,7 @@ export interface RoundView {
 
 interface ConfirmedRound {
   readonly fingerprint: string;
-  readonly input: DiscussionRoundInput;
+  readonly input: PreviewedInput;
   readonly view: RoundView;
 }
 
@@ -26,9 +27,9 @@ function citedSpeeches(speeches: readonly RoundSpeech[]): CitedSpeech[] {
   }));
 }
 
-async function generateSpeech(input: DiscussionRoundInput, persona: Persona, signal: AbortSignal): Promise<StoredSpeech> {
+async function generateSpeech(input: DiscussionRoundInput, persona: Persona, provider: ConfirmedProvider, signal: AbortSignal): Promise<StoredSpeech> {
   const turn = personaTurnForRound(input, persona);
-  const result = await requestPersona(turn, signal);
+  const result = await requestPersona(turn, provider, signal);
   const identity = { personaId: persona.id, name: persona.name };
   if (result === "failed") return { ...identity, status: "failed", usableText: "", sentences: [] };
   const points = result.pushback ? [...result.points, result.pushback] : result.points;
@@ -43,9 +44,9 @@ export function completedRound(view: RoundView | null): DiscussionRound {
   };
 }
 
-export function useDiscussionRounds(fingerprint: string) {
+export function useDiscussionRounds(fingerprint: string, providerHost: string | undefined, onProviderChanged: (status: ProviderStatus) => void) {
   const [rounds, setRounds] = useState<Partial<Record<RoundNumber, ConfirmedRound>>>({});
-  const [preview, setPreview] = useState<{ readonly fingerprint: string; readonly input: DiscussionRoundInput; readonly text: string } | null>(null);
+  const [preview, setPreview] = useState<{ readonly fingerprint: string; readonly input: PreviewedInput; readonly text: string } | null>(null);
   const active = useRef<{ controller: AbortController; restore: () => void } | null>(null);
   const first = rounds[1]?.fingerprint === fingerprint ? rounds[1] : null;
   const second = rounds[2]?.fingerprint === fingerprint ? rounds[2] : null;
@@ -68,13 +69,13 @@ export function useDiscussionRounds(fingerprint: string) {
     };
   }, [fingerprint]);
 
-  function openPreview(input: Omit<DiscussionRoundInput, "validatedSpeeches">, providerHost: string) {
-    if (input.round === 2 && !first) return;
-    const snapshot = { ...input, validatedSpeeches: input.round === 2 ? citedSpeeches(first?.view.speeches ?? []) : [] };
-    setPreview({ fingerprint, input: snapshot, text: renderPreview({ ...snapshot, providerHost }) });
+  function openPreview(input: Omit<DiscussionRoundInput, "validatedSpeeches">) {
+    if (!providerHost || (input.round === 2 && !first)) return;
+    const snapshot = { ...input, providerHost, validatedSpeeches: input.round === 2 ? citedSpeeches(first?.view.speeches ?? []) : [] };
+    setPreview({ fingerprint, input: snapshot, text: renderPreview(snapshot) });
   }
 
-  async function send(input: DiscussionRoundInput, retry?: { readonly id: string; readonly view: RoundView }): Promise<boolean> {
+  async function send(input: PreviewedInput, retry?: { readonly id: string; readonly view: RoundView }): Promise<boolean> {
     active.current?.controller.abort();
     const controller = new AbortController();
     const previous = rounds[input.round];
@@ -83,6 +84,16 @@ export function useDiscussionRounds(fingerprint: string) {
       restore: () => setRounds((current) => ({ ...current, [input.round]: previous })),
     };
     const { signal } = controller;
+    const provider: ConfirmedProvider = {
+      host: input.providerHost,
+      onChange: (status) => {
+        controller.abort();
+        active.current?.restore();
+        active.current = null;
+        setPreview(null);
+        onProviderChanged(status);
+      },
+    };
     const enabled = input.personas.filter((persona) => persona.enabled);
     const show = (view: RoundView, settled = false) => setRounds((current) => {
       const next = { ...current, [input.round]: { fingerprint, input, view } };
@@ -97,7 +108,7 @@ export function useDiscussionRounds(fingerprint: string) {
       : enabled.map((persona) => ({ personaId: persona.id, name: persona.name, status: "waiting", usableText: "", sentences: [] }));
     show({ speeches: waiting, synthesis: retry?.view.synthesis ?? null });
     const targets = retry ? enabled.filter((persona) => persona.id === retry.id) : enabled;
-    const replies = await Promise.all(targets.map((persona) => generateSpeech(input, persona, signal)));
+    const replies = await Promise.all(targets.map((persona) => generateSpeech(input, persona, provider, signal)));
     if (signal.aborted) return false;
     const speeches = retry
       ? retry.view.speeches.map((speech) => speech.personaId === retry.id ? replies[0] : speech)
@@ -113,7 +124,7 @@ export function useDiscussionRounds(fingerprint: string) {
     let synthesis: StoredSynthesis = { ...empty, status: "failed" };
     if (payload.speeches.length) {
       show({ speeches, synthesis: { ...empty, status: "waiting" } });
-      const result = await requestSynthesis(payload, signal);
+      const result = await requestSynthesis(payload, provider, signal);
       if (signal.aborted) return false;
       if (result !== "failed") {
         const check = (items: readonly string[]) => items.flatMap((item) => checkSpeech(item, payload.factCard.citations));
@@ -142,6 +153,7 @@ export function useDiscussionRounds(fingerprint: string) {
   function retryPersona(round: RoundNumber, id: string) {
     const source = round === 1 ? first : second;
     if (!source?.view.speeches.some((speech) => speech.personaId === id && speech.status === "failed")) return;
+    if (source.input.providerHost !== providerHost) return openPreview(source.input);
     return send(source.input, { id, view: source.view });
   }
 

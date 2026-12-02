@@ -33,11 +33,11 @@ const operations = {
   synthesis: { category: "discussion", instruction: SYNTHESIS_INSTRUCTION, temperature: 0.3, maxTokens: 1536 },
 } as const;
 
-export function createDeepSeekClient(options: DeepSeekOptions) {
+export function createDeepSeekClient(options: DeepSeekOptions, redirect: RequestRedirect = "follow") {
   const key = options.env.DEEPSEEK_API_KEY?.trim();
   const base = providerBase(options.env.DEEPSEEK_API_BASE);
   const run = <T>(operation: keyof typeof operations, user: unknown, decode: (value: unknown) => T | null) =>
-    base && key ? complete(base, key, options, operations[operation], user, decode) : Promise.resolve(null);
+    base && key ? complete(base, key, options, operations[operation], user, decode, redirect) : Promise.resolve(null);
   return {
     status: { provider: PROVIDER_NAME, host: base?.host ?? "api.deepseek.com", available: Boolean(key && base) },
     parse: (text: string) => run("parse", { text }, parsePurchaseFields),
@@ -62,6 +62,7 @@ async function complete<T>(
   operation: (typeof operations)[keyof typeof operations],
   user: unknown,
   decode: (value: unknown) => T | null,
+  redirect: RequestRedirect,
 ): Promise<T | null> {
   const { category, instruction, temperature, maxTokens } = operation;
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -71,6 +72,7 @@ async function complete<T>(
   try {
     response = await fetchImpl(endpoint, {
       method: "POST",
+      redirect,
       headers: {
         authorization: `Bearer ${key}`,
         "content-type": "application/json",

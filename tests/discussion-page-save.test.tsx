@@ -115,8 +115,48 @@ describe("discussion page save", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["persona", "synthesis"])("%s 请求发现主机变更后，保留表单并仅在重新确认后发送", async (changedAt) => {
+    const posts: { path: string; host: string | null }[] = [];
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      const provider = { provider: "DeepSeek", host: "old.invalid", available: true };
+      if (path === "/api/provider") return Response.json(provider);
+      const host = new Headers(init?.headers).get("X-Zhiguan-Provider-Host");
+      posts.push({ path, host });
+      if (host !== "new.invalid" && path === `/api/discussion/${changedAt}`) {
+        return Response.json({ error: "provider_changed", provider: { ...provider, host: "new.invalid" } }, { status: 409 });
+      }
+      if (path === "/api/discussion/persona") {
+        const { persona } = JSON.parse(String(init?.body));
+        return Response.json({ personaId: persona.id, points: ["先看用途"], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
+      }
+      return Response.json({ leaning: "lean-wait", reasons: ["先看用途"], risks: ["可能闲置"], changeConditions: ["如果现有设备坏了就买"], disagreements: [] });
+    });
+    vi.stubGlobal("fetch", request);
+    const view = mount();
+    roots.push(view);
+    await preparePurchase();
+    await act(async () => press("预览第一轮全文"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain("主机名：old.invalid");
+    expect(posts).toEqual([]);
+    await act(async () => press("确认发送"));
+    expect(posts.length).toBeGreaterThan(0);
+    expect(posts.every((post) => post.host === "old.invalid")).toBe(true);
+    expect(posts.some((post) => post.path === "/api/discussion/synthesis")).toBe(changedAt === "synthesis");
+    expect(document.querySelector<HTMLInputElement>("#purchase-price")?.value).toBe("1000");
+    expect(document.querySelector<HTMLTextAreaElement>("#purchase-reason")?.value).toBe("旧的坏了");
+    expect([...document.querySelectorAll("button")].some((button) => button.textContent === "重试这一位" && !button.disabled)).toBe(false);
+    const previousCount = posts.length;
+    await act(async () => press("预览第一轮全文"));
+    expect(document.querySelector(".discussion-preview")?.textContent).toContain("主机名：new.invalid");
+    expect(posts).toHaveLength(previousCount);
+    await act(async () => press("确认发送"));
+    const confirmed = posts.slice(previousCount);
+    expect(confirmed.some((post) => post.path === "/api/discussion/synthesis")).toBe(true);
+    expect(confirmed.every((post) => post.host === "new.invalid")).toBe(true);
+  });
+
   it("第二轮重试使用原始载荷；第一轮可引用发言改变后需重新预览第二轮", async () => {
-    const secondRoundAttempts: string[] = [];
+    const secondRoundAttempts: { body: string; host: string | null }[] = [];
     let firstSpeech = "先看用途";
     const request = vi.fn(async (path: string, init?: RequestInit) => {
       if (path === "/api/provider") return Response.json({ provider: "DeepSeek", host: "mock.invalid", available: true });
@@ -124,7 +164,7 @@ describe("discussion page save", () => {
         const raw = String(init?.body);
         const { persona, round } = JSON.parse(raw);
         if (round === 2 && persona.id === "family") {
-          secondRoundAttempts.push(raw);
+          secondRoundAttempts.push({ body: raw, host: new Headers(init?.headers).get("X-Zhiguan-Provider-Host") });
           if (secondRoundAttempts.length === 1) return new Response(null, { status: 503 });
         }
         return Response.json({ personaId: persona.id, points: [firstSpeech], ...(persona.stance === "pushback" ? { pushback: "再等等" } : {}) });
@@ -148,7 +188,8 @@ describe("discussion page save", () => {
     await act(async () => press("确认发送"));
     await act(async () => press("重试这一位"));
     expect(secondRoundAttempts).toHaveLength(2);
-    expect(secondRoundAttempts[1]).toBe(secondRoundAttempts[0]);
+    expect(secondRoundAttempts[0].host).toBe("mock.invalid");
+    expect(secondRoundAttempts[1]).toEqual(secondRoundAttempts[0]);
     firstSpeech = "重新看用途";
     await act(async () => press("预览第一轮全文"));
     await act(async () => press("确认发送"));

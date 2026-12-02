@@ -203,7 +203,10 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
     savings: draft.otherSavings.trim() ? [draft.otherSavings, draft.savingsApproximate] : null,
     personas,
   });
-  const { round1, round2, previewText, openPreview, cancelPreview, confirmPreview, retryPersona } = useDiscussionRounds(fingerprint);
+  const { round1, round2, previewText, openPreview, cancelPreview, confirmPreview, retryPersona } = useDiscussionRounds(fingerprint, provider?.host, (next) => {
+    setProvider(next);
+    setNotice(`讨论服务主机已变更为 ${next.host}。请重新预览并确认后再发送。`);
+  });
   const { decision, rationale } = visibleDecision(boundDecision, fingerprint);
 
   useEffect(() => {
@@ -322,7 +325,7 @@ export function DiscussionPage({ profile, now, unsaved }: { readonly profile: In
 
   const previewRound = (round: 1 | 2) => {
     if (!card || !provider?.available || problems.length > 0) return;
-    openPreview({ round, card, category: draft.category, reason: draft.reason, personas }, provider.host);
+    openPreview({ round, card, category: draft.category, reason: draft.reason, personas });
   };
 
   const removeSaved = (id: string) => {

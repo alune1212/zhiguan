@@ -379,10 +379,11 @@ describe("discussion server", () => {
       headers.set("origin", origin);
       return app.request(new URL(String(input), origin), { ...init, headers });
     });
+    const confirmedProvider = { host: round1.providerHost, onChange: vi.fn() };
     const round1Turn = personaTurnForRound(round1, family);
-    expect(await requestPersona(round1Turn)).toMatchObject({ personaId: family.id });
+    expect(await requestPersona(round1Turn, confirmedProvider)).toMatchObject({ personaId: family.id });
     const synthesisInput = synthesisPayload(round1.card, round1.category, round1.reason, personas, speeches);
-    expect(await requestSynthesis(synthesisInput)).toMatchObject({ leaning: "lean-wait" });
+    expect(await requestSynthesis(synthesisInput, confirmedProvider)).toMatchObject({ leaning: "lean-wait" });
 
     const personaBody = sentChat(personaRaw);
     const synthesisBody = sentChat(synthesisRaw);
@@ -419,7 +420,7 @@ describe("discussion server", () => {
       pushbackAvailable: expect.stringContaining("按本轮通过校验的发言计算"),
     });
     const replyTurn = personaTurnForRound(round2, family);
-    expect(await requestPersona(replyTurn)).toMatchObject({ personaId: family.id });
+    expect(await requestPersona(replyTurn, confirmedProvider)).toMatchObject({ personaId: family.id });
     expect(JSON.parse(sentChat(personaRaw).messages[1]!.content)).toEqual(replyTurn);
     for (const persona of enabled) {
       const turn = personaTurnForRound(round2, persona);
@@ -430,11 +431,39 @@ describe("discussion server", () => {
     }
   });
 
+  it.each(["persona", "synthesis"])("%s 只转发至已确认的主机并保留旧无头调用", async (operation) => {
+    const env = { DEEPSEEK_API_BASE: "https://original.invalid/api", DEEPSEEK_API_KEY: secret };
+    const persona = defaultPersonas()[0]!;
+    const shared = { factCard: card(), category: "家电", reason: "旧的坏了" };
+    const body = operation === "persona"
+      ? { ...shared, persona, round: 1 }
+      : { ...shared, personas: [persona], speeches: [] };
+    const output = operation === "persona"
+      ? { personaId: persona.id, points: ["再等等"] }
+      : { leaning: "unclear", reasons: [], risks: [], changeConditions: ["如果坏了就买"], disagreements: [] };
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _options?: RequestInit) => new Response(chatCompletion(output)));
+    const app = createApp({ env, fetchImpl });
+    const path = `/api/discussion/${operation}`;
+    const send = (confirmedHost?: string) => app.request(`http://127.0.0.1:4174${path}`,
+      request(path, body, confirmedHost === undefined ? undefined : { "X-Zhiguan-Provider-Host": confirmedHost }));
+
+    env.DEEPSEEK_API_BASE = "https://changed.invalid:8443/api";
+    const changed = await send("original.invalid");
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ error: "provider_changed", provider: { provider: "DeepSeek", host: "changed.invalid:8443", available: true } });
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    expect((await send("changed.invalid:8443")).status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledWith("https://changed.invalid:8443/api/chat/completions", expect.objectContaining({ redirect: "error" }));
+    expect((await send()).status).toBe(200);
+    expect(fetchImpl).toHaveBeenLastCalledWith("https://changed.invalid:8443/api/chat/completions", expect.objectContaining({ redirect: "follow" }));
+  });
+
   it("客户端拒绝将其他人物的发言挂到本次请求的人物下", async () => {
     const personas = defaultPersonas();
     const turn = personaTurnForRound({ round: 1, card: card(), category: "家电", reason: "旧的坏了", personas }, personas[0]!);
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ personaId: "partner", points: ["再看看"] }));
-    expect(await requestPersona(turn)).toBe("failed");
+    expect(await requestPersona(turn, { host: "mock.invalid", onChange: vi.fn() })).toBe("failed");
   });
 
   it("reads server files recursively and does not keep the discontinued deepseek-chat id", () => {

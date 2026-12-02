@@ -2,7 +2,7 @@ import { hasExactKeys, isRecord } from "../src/domain/json-values";
 import { Hono } from "hono";
 
 import { CATEGORY_MAX, REASON_MAX } from "../src/domain/categories";
-import { personaTurnPayload, synthesisPayload, type CitedSpeech } from "../src/domain/discussion-payload";
+import { CONFIRMED_HOST_HEADER, personaTurnPayload, synthesisPayload, type CitedSpeech } from "../src/domain/discussion-payload";
 import { isFactCard } from "../src/domain/fact-card";
 import { isPersona, PERSONA_MAX_ENABLED, PERSONA_TEXT_MAX } from "../src/domain/personas";
 import { createDeepSeekClient, type DeepSeekOptions } from "./deepseek";
@@ -10,8 +10,8 @@ import { createDeepSeekClient, type DeepSeekOptions } from "./deepseek";
 const HOSTS = new Set(["127.0.0.1:4173", "localhost:4173", "127.0.0.1:4174", "localhost:4174"]);
 export const MAX_REQUEST_BYTES = 48_000;
 
-export function createApp(options: DeepSeekOptions): Hono {
-  const app = new Hono();
+export function createApp(options: DeepSeekOptions) {
+  const app = new Hono<{ Variables: { provider: ReturnType<typeof createDeepSeekClient> } }>();
 
   app.use("/api/*", async (c, next) => {
     const host = c.req.header("host") ?? "";
@@ -43,8 +43,18 @@ export function createApp(options: DeepSeekOptions): Hono {
     return parsed ? c.json(parsed) : c.json({ error: "service_failed" }, 502);
   });
 
+  app.use("/api/discussion/*", async (c, next) => {
+    const confirmedHost = c.req.header(CONFIRMED_HOST_HEADER);
+    const provider = createDeepSeekClient(options, confirmedHost === undefined ? "follow" : "error");
+    if (confirmedHost !== undefined && confirmedHost !== provider.status.host) {
+      return c.json({ error: "provider_changed", provider: provider.status }, 409);
+    }
+    c.set("provider", provider);
+    await next();
+  });
+
   app.post("/api/discussion/persona", async (c) => {
-    const provider = createDeepSeekClient(options);
+    const provider = c.var.provider;
     if (!provider.status.available) return c.json({ error: "unavailable" }, 503);
     const body = await readJson(c);
     const turn = body ? personaRequest(body) : null;
@@ -54,7 +64,7 @@ export function createApp(options: DeepSeekOptions): Hono {
   });
 
   app.post("/api/discussion/synthesis", async (c) => {
-    const provider = createDeepSeekClient(options);
+    const provider = c.var.provider;
     if (!provider.status.available) return c.json({ error: "unavailable" }, 503);
     const body = await readJson(c);
     const payload = body ? synthesisRequest(body) : null;
