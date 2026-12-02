@@ -115,10 +115,9 @@ describe("paused income validity", () => {
   const paused = { profile: savedProfile };
 
   it("keeps the pause only while its basis stays available on the dashboard", () => {
-    expect(isPausedIncomeCurrent(paused, savedProfile, "available", true)).toBe(true);
-    expect(isPausedIncomeCurrent(paused, { ...savedProfile }, "available", true)).toBe(false);
-    expect(isPausedIncomeCurrent(paused, savedProfile, "insufficient-data", true)).toBe(false);
-    expect(isPausedIncomeCurrent(paused, savedProfile, "available", false)).toBe(false);
-    expect(isPausedIncomeCurrent(null, savedProfile, "available", true)).toBe(false);
+    expect(isPausedIncomeCurrent(paused, savedProfile, "available")).toBe(true);
+    expect(isPausedIncomeCurrent(paused, { ...savedProfile }, "available")).toBe(false);
+    expect(isPausedIncomeCurrent(paused, savedProfile, "insufficient-data")).toBe(false);
+    expect(isPausedIncomeCurrent(null, savedProfile, "available")).toBe(false);
   });
 });

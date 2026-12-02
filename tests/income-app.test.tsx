@@ -7,7 +7,8 @@ import { LOCAL_DATA_FORMAT, type FavoriteSnapshot, type LocalDataReadResult } fr
 import { createPurchaseSnapshot } from "../src/domain/purchase-snapshot";
 import { assistEstimatesFromInput, finalizeAssistInput } from "../src/app/assist-flow";
 import { App as PurchaseWorkbench } from "../src/app/App";
-import { FavoriteCard, favoriteRecalculationInput, homeScreen, IncomeApp, isSuccessfulLocalDataRead, rateDisplay } from "../src/app/IncomeApp";
+import { FavoriteCard, favoriteRecalculationInput, IncomeApp, isSuccessfulLocalDataRead } from "../src/app/IncomeApp";
+import { rateDisplay } from "../src/app/IncomeDashboard";
 
 const favoriteInput: DecisionInput = {
   income: "8000",
@@ -58,8 +59,6 @@ describe("IncomeApp first use", () => {
     expect(html).not.toContain('name="purchaseAmount"');
     expect(html).not.toContain('name="fixedExpenses"');
     expect(html).not.toContain("整理这句话");
-    expect(homeScreen(false)).toBe("setup");
-    expect(homeScreen(true)).toBe("discussion");
   });
 
   it("keeps small positive per-second rates visible without implying zero", () => {

@@ -37,7 +37,6 @@ export function isPausedIncomeCurrent(
   paused: { profile: IncomeProfile } | null,
   profile: IncomeProfile | null,
   status: IncomeCalculation["status"] | null,
-  onDashboard: boolean,
 ): boolean {
-  return paused !== null && onDashboard && paused.profile === profile && status === "available";
+  return paused !== null && paused.profile === profile && status === "available";
 }
