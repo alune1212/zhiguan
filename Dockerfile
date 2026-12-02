@@ -4,6 +4,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY scripts/check-dependencies.mjs scripts/check-dependencies.mjs
 RUN bun ci
 COPY index.html tsconfig.json vite.config.ts ./
+COPY server/static-headers.ts server/static-headers.ts
 COPY src src
 RUN bun run build
 
