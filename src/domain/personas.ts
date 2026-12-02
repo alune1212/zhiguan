@@ -1,3 +1,4 @@
+import { isRecord } from "./json-values";
 export const PERSONA_TEXT_MAX = 80;
 export const PERSONA_MAX_TOTAL = 5;
 export const PERSONA_MIN_ENABLED = 1;
@@ -108,8 +109,4 @@ export function defaultPersonas(): Persona[] {
 
 function isPersonaText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && characterLength(value) <= PERSONA_TEXT_MAX;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

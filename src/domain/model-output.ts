@@ -1,3 +1,4 @@
+import { isRecord } from "./json-values";
 import { CATEGORY_MAX } from "./categories";
 
 export const LEANING_CODES = ["lean-buy", "lean-wait", "lean-skip", "lean-adjust", "unclear"] as const;
@@ -99,8 +100,4 @@ function stringList(value: unknown): string[] | null {
     items.push(item.trim());
   }
   return items;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

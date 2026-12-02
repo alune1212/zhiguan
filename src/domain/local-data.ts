@@ -1,6 +1,7 @@
+import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
 import { validateProfile, type IncomeProfile } from "./income";
 import { isPurchaseSnapshotV2, type PurchaseSnapshotV2 } from "./purchase-snapshot";
-import { LOCAL_DATA_LOCK, checkStorageBaseline, withStorageLock, type StorageBaseline } from "./local-storage";
+import { LOCAL_DATA_LOCK, checkStorageBaseline, isRevision, withStorageLock, type StorageBaseline } from "./local-storage";
 import { storageBytes } from "./storage-bytes";
 
 export const LOCAL_DATA_FORMAT = "zhiguan-local-backup@1" as const;
@@ -104,7 +105,7 @@ export function decodeLocalBackup(value: unknown): LocalBackupParseResult {
   if (!isRecord(value)) return { status: "invalid", reason: "malformed" };
   if (typeof value.format === "string" && value.format !== LOCAL_DATA_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   const { exported_at, ...document } = value;
-  if (Object.hasOwn(value, "exported_at") && !isIsoDate(exported_at)) return { status: "invalid", reason: "malformed" };
+  if (Object.hasOwn(value, "exported_at") && !isIsoTimestamp(exported_at)) return { status: "invalid", reason: "malformed" };
   return isLocalDataDocument(document)
     ? { status: "valid", document }
     : { status: "invalid", reason: "malformed" };
@@ -197,23 +198,5 @@ function isProfile(value: unknown): value is IncomeProfile {
 function isFavorite(value: unknown): value is FavoriteSnapshot {
   return hasExactKeys(value, ["id", "savedAt", "snapshot"])
     && typeof value.id === "string" && value.id.length > 0
-    && isIsoDate(value.savedAt) && isPurchaseSnapshotV2(value.snapshot);
-}
-
-function isRevision(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 128;
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+    && isIsoTimestamp(value.savedAt) && isPurchaseSnapshotV2(value.snapshot);
 }

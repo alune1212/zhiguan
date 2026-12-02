@@ -1,3 +1,4 @@
+import { isRecord } from "../domain/json-values";
 import { parsePersonaOutput, parsePurchaseFields, parseSynthesisOutput, type PersonaModelOutput, type PurchaseFields, type SynthesisModelOutput } from "../domain/model-output";
 import { PROVIDER_NAME, type PersonaTurnPayload, type SynthesisPayload } from "../domain/discussion-payload";
 
@@ -44,8 +45,4 @@ async function postJson(path: string, body: unknown, signal?: AbortSignal): Prom
   } catch {
     return null;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

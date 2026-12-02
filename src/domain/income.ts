@@ -1,3 +1,4 @@
+import { isIsoTimestamp, isRecord } from "./json-values";
 import {
   exactValueFromRatio,
   parseAmount,
@@ -126,12 +127,6 @@ export function defaultProfile(
   };
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
-
 function dateParts(value: string): CalendarDate | null {
   const match = DATE_PATTERN.exec(value);
   if (!match) return null;
@@ -258,22 +253,19 @@ function profileHasOverlap(
 }
 
 export function validateWorkTimeBasis(input: unknown): boolean {
-  return readIncomeFields(input, "schedule").ok;
+  return isRecord(input) && readIncomeFields(input, "schedule").ok;
 }
 
-export function validateProfile(input: unknown): IncomeProfileValidation {
-  const profile = asRecord(input);
-  if (!profile) return { ok: false, issues: [{ field: "profile", code: "invalid-profile" }] };
+export function validateProfile(profile: unknown): IncomeProfileValidation {
+  if (!isRecord(profile)) return { ok: false, issues: [{ field: "profile", code: "invalid-profile" }] };
   const result = readIncomeFields(profile, "profile");
   if (!result.ok) return result;
   return { ok: true, value: { income: profile.income as string, ...result.value, updatedAt: profile.updatedAt as string } };
 }
 
-function readIncomeFields(input: unknown, scope: "schedule" | "profile"):
+function readIncomeFields(profile: Record<string, unknown>, scope: "schedule" | "profile"):
   | { readonly ok: true; readonly value: WorkSchedule }
   | { readonly ok: false; readonly issues: readonly IncomeProfileIssue[] } {
-  const profile = asRecord(input);
-  if (!profile) return { ok: false, issues: [{ field: "profile", code: "invalid-profile" }] };
   const issues: IncomeProfileIssue[] = [];
   if (scope === "profile") {
     const amount = typeof profile.income === "string" ? parseAmount(profile.income, false) : null;
@@ -299,9 +291,8 @@ function readIncomeFields(input: unknown, scope: "schedule" | "profile"):
   } else if (rawPeriods.length > MAX_INCOME_PERIODS) {
     issues.push({ field: "periods", code: "out-of-range" });
   } else {
-    for (const value of rawPeriods) {
-      const period = asRecord(value);
-      if (!period || typeof period.start !== "string" || typeof period.end !== "string"
+    for (const period of rawPeriods) {
+      if (!isRecord(period) || typeof period.start !== "string" || typeof period.end !== "string"
         || (period.endDayOffset !== 0 && period.endDayOffset !== 1)) {
         issues.push({ field: "periods", code: "invalid-period" });
         continue;
@@ -318,7 +309,7 @@ function readIncomeFields(input: unknown, scope: "schedule" | "profile"):
     }
   }
 
-  const exceptionsRecord = asRecord(profile.exceptions);
+  const exceptionsRecord = isRecord(profile.exceptions) ? profile.exceptions : null;
   const exceptions: Record<string, IncomeException> = {};
   if (!exceptionsRecord) {
     issues.push({ field: "exceptions", code: "invalid-exception" });
@@ -332,8 +323,7 @@ function readIncomeFields(input: unknown, scope: "schedule" | "profile"):
     }
   }
 
-  if (scope === "profile" && (typeof profile.updatedAt !== "string" || !Number.isFinite(Date.parse(profile.updatedAt))
-    || new Date(profile.updatedAt).toISOString() !== profile.updatedAt)) {
+  if (scope === "profile" && !isIsoTimestamp(profile.updatedAt)) {
     issues.push({ field: "updatedAt", code: "invalid-updated-at" });
   }
   if (profile.scheduleSource !== "default" && profile.scheduleSource !== "user-confirmed") {

@@ -1,3 +1,4 @@
+import { isRecord } from "./json-values";
 import {
   CURRENCY,
   calculateDecision,
@@ -375,8 +376,4 @@ function isFactField(value: unknown): value is FactField {
     && typeof value.exact.numerator === "string"
     && typeof value.exact.denominator === "string"
     && typeof value.exact.decimal === "string";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

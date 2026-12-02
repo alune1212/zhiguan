@@ -41,3 +41,7 @@ export function checkStorageBaseline(current: StoredRead, expected: StorageBasel
   }
   return { status: "conflict", currentRevision: revision } as const;
 }
+
+export function isRevision(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 128;
+}

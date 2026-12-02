@@ -1,3 +1,4 @@
+import { isRecord } from "./json-values";
 import { isValidTimeZone, periodMinutes, type IncomePeriod, type IncomeProfileScheduleSource, type WorkSchedule } from "./work-schedule";
 
 /**
@@ -280,8 +281,6 @@ function resolveCalendarWorkTime(input: CalendarWorkTimeInput): ResolvedWorkTime
   const periods = raw.periods;
   const exceptions = raw.exceptions;
   const scheduleSource = raw.scheduleSource;
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    value !== null && typeof value === "object" && !Array.isArray(value);
   const validPeriods = Array.isArray(periods) && periods.every((period) => isRecord(period)
     && typeof period.start === "string" && typeof period.end === "string"
     && (period.endDayOffset === 0 || period.endDayOffset === 1));

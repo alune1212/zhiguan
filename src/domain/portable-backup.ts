@@ -1,3 +1,4 @@
+import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
 import {
   LOCAL_DATA_FORMAT, LOCAL_DATA_STORAGE_KEY, MAX_LOCAL_DATA_CODE_UNITS, decodeLocalBackup, prepareLocalData,
   readLocalData, restoreInvalidLocalData, restoreLocalData, type LocalDataDocument, type LocalDataReadResult,
@@ -62,7 +63,7 @@ export function parsePortableBackup(raw: string): PortableBackup {
   }
   if (value.format !== PORTABLE_BACKUP_FORMAT) return { status: "invalid", reason: "unsupported-version" };
   if (!hasExactKeys(value, ["format", "exported_at", "profile", "discussions"])) return { status: "invalid", reason: "malformed" };
-  if (!isIsoDate(value.exported_at)) return { status: "invalid", reason: "malformed" };
+  if (!isIsoTimestamp(value.exported_at)) return { status: "invalid", reason: "malformed" };
   const profile = decodeLocalBackup(value.profile);
   if (profile.status !== "valid" || !fitsDocument(profile.document, MAX_LOCAL_DATA_CODE_UNITS)) return { status: "invalid", reason: "malformed" };
   if (value.discussions !== null && (!isDiscussionsDocument(value.discussions) || !fitsDocument(value.discussions, MAX_DISCUSSIONS_CODE_UNITS))) return { status: "invalid", reason: "malformed" };
@@ -167,20 +168,6 @@ export async function clearAllLocalData(income: LocalDataReadResult, discussions
       { key: LOCAL_DATA_STORAGE_KEY, before: incomeRaw, after: null },
       { key: DISCUSSIONS_STORAGE_KEY, before: discussionsRaw, after: null },
     ) ?? { status: "cleared" as const });
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
 
 function backupFromCurrentStorage() {

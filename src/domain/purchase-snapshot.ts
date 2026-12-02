@@ -1,3 +1,4 @@
+import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
 import {
   CURRENCY,
   PERIOD,
@@ -140,7 +141,7 @@ export function serializePurchaseSnapshot(snapshot: PurchaseSnapshotV2): string 
 export function isPurchaseSnapshotV2(value: unknown): value is PurchaseSnapshotV2 {
   if (!hasExactKeys(value, ["format", "exported_at", "comparison_month", "time_zone", "ruleset_version", "currency", "period", "inputs", "results", "decision"])) return false;
   if (value.format !== PURCHASE_SNAPSHOT_FORMAT || value.currency !== CURRENCY || value.period !== PERIOD) return false;
-  if (value.ruleset_version !== PURCHASE_RULESET_VERSION || !isIsoDate(value.exported_at) || !isMonth(value.comparison_month) || !isValidTimeZone(value.time_zone)) return false;
+  if (value.ruleset_version !== PURCHASE_RULESET_VERSION || !isIsoTimestamp(value.exported_at) || !isMonth(value.comparison_month) || !isValidTimeZone(value.time_zone)) return false;
   if (!hasExactKeys(value.inputs, ["income", "work_hours", "work_time_basis", "fixed_expenses", "purchase_amount", "tax_basis", "fixed_cost_coverage", "purchase_included", "value_expectation", "evidence"])) return false;
   if (!hasExactKeys(value.inputs.evidence, ["income", "workHours", "fixedExpenses", "purchaseAmount"])) return false;
   if (!isWorkTimeBasis(value.inputs.work_time_basis, value.comparison_month, value.time_zone)) return false;
@@ -266,14 +267,6 @@ function assertContext(context: PurchaseSnapshotContext, now: Date): void {
   if (!Number.isFinite(now.getTime())) throw new RangeError("invalid-export-time");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-}
-
 function isString(value: unknown): value is string {
   return typeof value === "string";
 }
@@ -294,12 +287,6 @@ function isMonth(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const match = /^(\d{4})-(\d{2})$/u.exec(value);
   return match !== null && Number(match[1]) >= 1 && Number(match[2]) >= 1 && Number(match[2]) <= 12;
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString() === value;
 }
 
 function isWorkTimeBasis(value: unknown, comparisonMonth: string, timeZone: string): value is PurchaseSnapshotV2["inputs"]["work_time_basis"] {

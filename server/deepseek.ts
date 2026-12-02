@@ -1,3 +1,4 @@
+import { isRecord } from "../src/domain/json-values";
 import { PERSONA_INSTRUCTION, PROVIDER_NAME, SYNTHESIS_INSTRUCTION, type PersonaTurnPayload, type SynthesisPayload } from "../src/domain/discussion-payload";
 import { parsePersonaOutput, parsePurchaseFields, parseSynthesisOutput } from "../src/domain/model-output";
 
@@ -155,8 +156,4 @@ function completionText(content: string): string {
   const trimmed = content.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/u.exec(trimmed);
   return (fenced?.[1] ?? trimmed).trim();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

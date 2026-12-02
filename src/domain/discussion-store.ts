@@ -1,9 +1,10 @@
+import { hasExactKeys, isIsoTimestamp, isRecord } from "./json-values";
 import { CATEGORY_MAX, REASON_MAX } from "./categories";
 import { isFactCard, type FactCard } from "./fact-card";
 import { leaningWording, MAX_MODEL_ITEMS, MAX_MODEL_TEXT } from "./model-output";
 import { isPersona, PERSONA_MAX_ENABLED, PERSONA_MAX_TOTAL, type Persona } from "./personas";
 import { isPurchaseDecisionCode, type PurchaseDecisionCode } from "./purchase-decision";
-import { DISCUSSIONS_LOCK, checkStorageBaseline, withStorageLock, type StorageBaseline } from "./local-storage";
+import { DISCUSSIONS_LOCK, checkStorageBaseline, isRevision, withStorageLock, type StorageBaseline } from "./local-storage";
 import { storageBytes } from "./storage-bytes";
 
 export const DISCUSSIONS_FORMAT = "zhiguan-discussions@1" as const;
@@ -231,7 +232,7 @@ function isQuotaExceeded(error: unknown): boolean {
 
 function isRecordValue(value: unknown): value is DiscussionRecord {
   if (!hasExactKeys(value, ["id", "completedAt", "updatedAt", "factCard", "category", "reason", "personas", "round1", "round2", "decision"])) return false;
-  if (!isRevision(value.id) || !isIsoDate(value.completedAt) || !isIsoDate(value.updatedAt)) return false;
+  if (!isRevision(value.id) || !isIsoTimestamp(value.completedAt) || !isIsoTimestamp(value.updatedAt)) return false;
   if (!isFactCard(value.factCard) || typeof value.category !== "string" || typeof value.reason !== "string") return false;
   if ([...value.category].length > CATEGORY_MAX || [...value.reason].length > REASON_MAX) return false;
   if (!Array.isArray(value.personas) || value.personas.length > PERSONA_MAX_TOTAL || !value.personas.every(isPersona)) return false;
@@ -273,22 +274,4 @@ function isDecision(value: unknown): value is DiscussionDecision {
   return hasExactKeys(value, ["code", "rationale"])
     && isPurchaseDecisionCode(value.code)
     && typeof value.rationale === "string" && [...value.rationale].length <= MAX_RATIONALE;
-}
-
-function isRevision(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 128;
-}
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString() === value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }

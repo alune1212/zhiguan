@@ -1,3 +1,4 @@
+import { hasExactKeys, isRecord } from "../src/domain/json-values";
 import { Hono } from "hono";
 
 import { CATEGORY_MAX, REASON_MAX } from "../src/domain/categories";
@@ -129,12 +130,4 @@ function cleanText(value: unknown, max: number): string | null {
   const trimmed = value.trim();
   if (!trimmed || [...trimmed].length > max) return null;
   return trimmed;
-}
-
-function hasExactKeys<const K extends string>(value: unknown, keys: readonly K[]): value is Record<K, unknown> {
-  return isRecord(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
